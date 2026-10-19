@@ -238,13 +238,16 @@ void Renderer::drawPage(const Page& page,int index,Position position,std::size_t
     const auto it=images_.find(image.image->key);
     if(it!=images_.end()&&it->second.texture) {
       if(image.image->rgba) {
-        const float scale=pdfFitWidth_?float(area.width)/image.image->width:
-          std::min(float(area.width)/image.image->width,float(area.height)/image.image->height);
+        const float scale=pdfZoom_*(pdfFitWidth_?float(area.width)/image.image->width:
+          std::min(float(area.width)/image.image->width,float(area.height)/image.image->height));
         const float h=image.image->height*scale,w=image.image->width*scale;
         const float maxPan=std::max(0.0f,h-area.height);
         pdfMaxPan_=std::max(pdfMaxPan_,maxPan);
-        const float y=pdfFitWidth_?-std::min(pdfPan_,maxPan):(area.height-h)/2;
-        vita2d_draw_texture_scale(it->second.texture,area.x+(area.width-w)/2,area.y+y,scale,scale);
+        pdfMaxPanX_=std::max(0.0f,w-area.width);
+        pdfPanX_=std::clamp(pdfPanX_,-pdfMaxPanX_/2,pdfMaxPanX_/2);
+        pdfPan_=std::clamp(pdfPan_,0.0f,maxPan);
+        const float y=maxPan>0?-pdfPan_:(area.height-h)/2;
+        vita2d_draw_texture_scale(it->second.texture,area.x+(area.width-w)/2-pdfPanX_,area.y+y,scale,scale);
       } else vita2d_draw_texture_scale(it->second.texture,area.x+(area.width-image.width)/2,area.y+image.y,float(image.width)/image.image->width,float(image.height)/image.image->height);
     }
     else text(area.x,area.y+image.y+24,tr("Image unavailable","Illustration indisponible"),0.8f,presentation_.theme.secondary);
@@ -304,7 +307,7 @@ void Renderer::reader(const Book& book,const Page& page,Position p,std::size_t c
   drawPage(page,0,p,count,chapters);
   if(presentation_.pageCount==2&&second.page)drawPage(*second.page,1,second.position,second.count,chapters);
   drawRibbon(ribbon);
-  if(book.format==Book::Format::Pdf)text(16,presentation_.height-6,tr("X: zoom · Swipe: page / scroll","X : zoom · Glisser : page / défiler"),0.65f,presentation_.theme.secondary);
+  if(book.format==Book::Format::Pdf)text(16,presentation_.height-6,tr("X / double tap: zoom · Pinch · Drag to scroll","X / double toucher : zoom · Pincer · Glisser pour défiler"),0.65f,presentation_.theme.secondary);
 }
 void Renderer::panPdf(int direction) { pdfPan_=std::clamp(pdfPan_+direction*64.0f,0.0f,pdfMaxPan_); }
 void Renderer::drawRibbon(float amount) {

@@ -41,5 +41,27 @@ int main() {
   assert(session.turn(1,measure)); // Page 1; a two-step turn would partially move before encountering bad chapter.
   failed=false; try { session.turn(1,measure,2); } catch(...) { failed=true; }
   assert(failed&&session.position.chapter==0&&session.position.page==1);
+  // Large-book navigation must reuse the immutable index across transactional copies.
+  Book large; large.path="large"; Session longBook;
+  Layout wide=layout; wide.width=200;
+  longBook.open(large,measure,wide);
+  assert(longBook.totalPageCount(measure)==1500);
+  for(std::size_t i=1;i<1500;++i) {
+    Session candidate=longBook;
+    assert(candidate.turn(1,measure));
+    assert(longBook.globalPageIndex()==i-1);
+    longBook=std::move(candidate);
+    assert(longBook.globalPageIndex()==i);
+    assert(longBook.totalPageCount(measure)==1500);
+  }
+  assert(!longBook.turn(1,measure));
+  assert(longBook.goToPage(1000,measure)&&longBook.globalPageIndex()==1000);
+  assert(longBook.goToPage(0,measure)&&longBook.globalPageIndex()==0);
+  // Turning within a chapter must retain the already prepared next chapter.
+  session.open(book,measure,layout);
+  session.turn(1,measure,2); session.secondPage(measure);
+  assert(session.turn(-1,measure));
+  assert(session.turn(1,measure));
+  assert(session.turn(1,rejecting)); // Cached chapter: no font measurements required.
   std::cout<<"session: spreads across chapters, final spread, backward turns, reflow and failure rollback OK\n";
 }

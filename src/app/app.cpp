@@ -9,13 +9,29 @@
 #include <cstdio>
 #include <algorithm>
 #include <stdexcept>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <cctype>
+#include "audio/wav.hpp"
 namespace vr {
 void App::browseDirectory(const std::string& path) {
   std::vector<std::string> choices;
   if(path.empty())choices={"ux0:/","uma0:/","imc0:/","xmc0:/","ur0:/","gro0:/","grw0:/"};
   else {
     choices=directories(path);
-    choices.insert(choices.begin(),{tr("Select this folder","Choisir ce dossier"),tr(".. Parent folder",".. Dossier parent"),tr("Other storage","Autres stockages")});
+    musicFolders_=choices.size();
+    if(musicBrowser_) {
+      std::vector<std::string> files;
+      auto* dir=opendir(path.c_str());
+      if(dir) { while(auto* e=readdir(dir)) {
+        std::string name=e->d_name,ext=name.size()>=4?name.substr(name.size()-4):"";
+        for(auto& c:ext)c=char(std::tolower(static_cast<unsigned char>(c)));
+        struct stat st{}; const auto full=joinDirectory(path,name);
+        if(ext==".wav"&&stat(full.c_str(),&st)==0&&S_ISREG(st.st_mode))files.push_back(name);
+      } closedir(dir); }
+      std::sort(files.begin(),files.end()); choices.insert(choices.end(),files.begin(),files.end());
+    }
+    choices.insert(choices.begin(),{musicBrowser_?tr("Default music","Musique par défaut"):tr("Select this folder","Choisir ce dossier"),tr(".. Parent folder",".. Dossier parent"),tr("Other storage","Autres stockages")});
   }
   browseDirectory_=path; directoryChoices_=std::move(choices); directoryOption_=0; directoryBrowser_=true;
 }
@@ -30,7 +46,7 @@ void App::chooseDirectory(const std::string& path) {
 void App::libraryOptionsInput(const Input& input) {
   if(input.back) { if(directoryBrowser_)directoryBrowser_=false; else libraryOptions_=false; return; }
   auto& selected=directoryBrowser_?directoryOption_:libraryOption_;
-  const int count=directoryBrowser_?int(directoryChoices_.size()):4;
+  const int count=directoryBrowser_?int(directoryChoices_.size()):5;
   const int step=input.up?-1:input.down?1:input.previous?-8:input.next?8:0;
   selected=std::clamp(selected+step,0,count-1);
   bool activate=input.open;
@@ -42,16 +58,33 @@ void App::libraryOptionsInput(const Input& input) {
   if(!directoryBrowser_) {
     if(selected==0) { auto books=discover(libraryDirectory_); books_=std::move(books); selected_=0; libraryOptions_=false; error_.clear(); }
     else if(selected==2)chooseDirectory(config::books);
+    else if(selected==4) {
+      musicBrowser_=true;
+      try { browseDirectory(libraryDirectory_); error_.clear(); }
+      catch(const std::exception& e) { browseDirectory(""); error_=e.what(); }
+    }
     else if(selected==3) {
       const auto next=uiLanguage==Language::English?Language::French:Language::English;
       if(!saveLanguage(config::languageSettings,next))throw std::runtime_error(std::string(tr("Language: ","Langue : "))+storageFailure);
       uiLanguage=next; error_.clear();
     }
     else {
+      musicBrowser_=false;
       try { browseDirectory(libraryDirectory_); error_.clear(); }
       catch(const std::exception& e) { browseDirectory(""); error_=e.what(); }
     }
   } else if(browseDirectory_.empty()) { browseDirectory(directoryChoices_[selected]); error_.clear(); }
+  else if(musicBrowser_&&(selected==0||std::size_t(selected)>=musicFolders_+3)) {
+    const auto path=selected==0?std::string{}:joinDirectory(browseDirectory_,directoryChoices_[selected]);
+    if(!path.empty()) {
+      auto* file=std::fopen(path.c_str(),"rb"); long offset=0; std::uint32_t bytes=0;
+      const bool valid=file&&wavData(file,offset,bytes); if(file)std::fclose(file);
+      if(!valid)throw std::runtime_error(tr("Use PCM WAV, stereo, 16-bit, 48000 Hz","Utilisez un WAV PCM, stéréo, 16 bits, 48000 Hz"));
+    }
+    const auto file=std::string(config::data)+"/music.cfg";
+    if(!writeFile(file+".tmp",path)||!replaceFile(file+".tmp",file))throw std::runtime_error(storageFailure);
+    audio_.musicPath(path); directoryBrowser_=false; libraryOptions_=false; error_.clear();
+  }
   else if(selected==0)chooseDirectory(browseDirectory_);
   else if(selected==1)browseDirectory(parentDirectory(browseDirectory_));
   else if(selected==2)browseDirectory("");
@@ -131,6 +164,7 @@ void App::run() {
     try { renderer_.selectFont(settings_.fontFamily); }
     catch(const std::exception& e) { settings_.fontFamily=0; error_=e.what(); }
     libraryDirectory_=loadLibraryDirectory(config::librarySettings); renderer_.libraryDirectory(libraryDirectory_);
+    std::string music; if(readFile(std::string(config::data)+"/music.cfg",music))audio_.musicPath(music);
     audio_.emit(AudioEvent::StartupMusic); books_=discover(libraryDirectory_);
   } catch(const std::exception& e) { error_=e.what(); }
   auto measure=[&](const std::string& s,float scale){return renderer_.measure(s,scale);};
@@ -151,7 +185,7 @@ void App::run() {
         else if(input.nowMs-openingStarted_>=650)state_=State::Reader;
       } else if(state_==State::Library) {
         if(input.quit)running=false;
-        if(input.rescan) { libraryOptions_=!libraryOptions_; directoryBrowser_=false; error_.clear(); }
+        if(input.rescan) { libraryOptions_=!libraryOptions_; directoryBrowser_=false; musicBrowser_=false; error_.clear(); }
         if(libraryOptions_)libraryOptionsInput(input);
         else {
         if((input.up||input.previous)&&selected_>0)--selected_;
@@ -233,9 +267,19 @@ void App::run() {
           pdfTouch_=PdfGesture{};
           requestTurn(input.next?1:-1,measure);
         } else if(books_[selected_].format==Book::Format::Pdf) {
-          const auto action=pdfTouch_.update(input.touch,input.nowMs,presentation_.width);
+          if(input.touch.phase==TouchPhase::Down||input.touch.phase==TouchPhase::Up||input.touch.phase==TouchPhase::Cancel)renderer_.endPdfScroll();
+          if(input.pinchScale!=1) { renderer_.zoomPdf(input.pinchScale); pdfTouch_=PdfGesture{}; }
+          const auto action=pdfTouch_.update(input.touch,input.nowMs,presentation_.width,renderer_.pdfZoomed());
           if(action.turn)requestTurn(action.turn,measure);
-          else if(action.pan)renderer_.panPdfPixels(action.pan);
+          else if(action.zoom)renderer_.togglePdfZoom();
+          else if(action.pan||action.panX) {
+            const int direction=renderer_.scrollPdf(action.pan,action.panX);
+            if(direction) {
+              const auto before=session_.position.chapter;
+              requestTurn(direction,measure); turnEvents(turn_.tick(input.nowMs),input.nowMs);
+              if(direction<0&&session_.position.chapter!=before)renderer_.pdfPageBottom();
+            }
+          }
         } else {
           const auto direction=swipe_.update(input.touch);
           if(direction) { requestTurn(direction,measure,&swipe_.start()); turn_.motion().drag(input.touch.x,platform_.nowMs()); }
@@ -256,8 +300,8 @@ void App::run() {
     if(state_==State::Library) {
       renderer_.library(books_,selected_,renderNow);
       if(libraryOptions_) {
-        if(directoryBrowser_)renderer_.menuPanel(tr("Choose books folder","Choisir le dossier des livres"),browseDirectory_.empty()?tr("Vita storage","Stockages de la Vita"):browseDirectory_,directoryChoices_,directoryOption_);
-        else renderer_.menuPanel(tr("Library options","Options de la bibliothèque"),libraryDirectory_,{tr("Refresh books","Actualiser les livres"),tr("Choose books folder","Choisir le dossier des livres"),tr("Restore default folder","Rétablir le dossier par défaut"),std::string(tr("Language / Langue: ","Langue / Language : "))+(uiLanguage==Language::English?"English":"Français")},libraryOption_);
+        if(directoryBrowser_)renderer_.menuPanel(musicBrowser_?tr("Choose music (WAV)","Choisir une musique (WAV)"):tr("Choose books folder","Choisir le dossier des livres"),browseDirectory_.empty()?tr("Vita storage","Stockages de la Vita"):browseDirectory_,directoryChoices_,directoryOption_);
+        else renderer_.menuPanel(tr("Library options","Options de la bibliothèque"),libraryDirectory_,{tr("Refresh books","Actualiser les livres"),tr("Choose books folder","Choisir le dossier des livres"),tr("Restore default folder","Rétablir le dossier par défaut"),std::string(tr("Language / Langue: ","Langue / Language : "))+(uiLanguage==Language::English?"English":"Français"),tr("Choose background music (WAV)","Choisir la musique de fond (WAV)")},libraryOption_);
       }
     }
     else if(state_==State::Opening)renderer_.opening(float((renderNow-openingStarted_)/650),selected_);

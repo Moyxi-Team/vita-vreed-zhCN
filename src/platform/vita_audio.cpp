@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <algorithm>
 #include "audio/stereo_mixer.hpp"
+#include "audio/wav.hpp"
 namespace vr {
 namespace { constexpr int outputFrames=2048; }
 VitaAudio::VitaAudio() {
@@ -45,12 +46,23 @@ void VitaAudio::run() {
   // Stream the converted recording on this worker; never load the whole song into RAM.
   auto* music=std::fopen("app0:/assets/audio/library-stereo.pcm","rb");
   if(music)std::setvbuf(music,nullptr,_IOFBF,65536);
+  long musicOffset=0; std::uint32_t musicBytes=0,remaining=0;
+  bool custom=false; unsigned revision=0;
   bool playing=false;
   while(running_.load()) {
+    std::string requested; bool changed=false;
+    { std::lock_guard<std::mutex> lock(musicMutex_); if(revision!=musicRevision_) { revision=musicRevision_; requested=musicPath_; changed=true; } }
+    if(changed) {
+      if(music)std::fclose(music);
+      music=requested.empty()?nullptr:std::fopen(requested.c_str(),"rb");
+      custom=music&&wavData(music,musicOffset,musicBytes);
+      if(!custom) { if(music)std::fclose(music); music=std::fopen("app0:/assets/audio/library-stereo.pcm","rb"); musicOffset=0; }
+      remaining=musicBytes; mixer.restart();
+    }
     AudioEvent event;
     while(events_.pop(event)) {
       if(event==AudioEvent::StartupMusic) {
-        playing=true; mixer.restart(); if(music)std::rewind(music);
+        playing=true; mixer.restart(); if(music)std::fseek(music,musicOffset,SEEK_SET); remaining=musicBytes;
       } else if(event==AudioEvent::StopMusic)playing=false;
       else if(enabled_.load())sounds_->play(event);
     }
@@ -58,10 +70,15 @@ void VitaAudio::run() {
     sounds_->render(effects.data(),effects.size(),volume_.load());
     std::size_t count=0;
     if(music&&(playing||mixer.audible())) {
-      count=std::fread(musicBlock.data(),sizeof(std::int16_t),musicBlock.size(),music);
-      if(count<musicBlock.size()) {
-        if(std::ferror(music)) { playing=false; mixer.restart(); }
-        else { std::rewind(music); count+=std::fread(musicBlock.data()+count,sizeof(std::int16_t),musicBlock.size()-count,music); }
+      while(count<musicBlock.size()) {
+        if(custom&&!remaining) { std::fseek(music,musicOffset,SEEK_SET); remaining=musicBytes; }
+        const auto wanted=custom?std::min<std::size_t>(musicBlock.size()-count,remaining/2):musicBlock.size()-count;
+        const auto got=std::fread(musicBlock.data()+count,2,wanted,music);
+        count+=got; if(custom)remaining-=std::uint32_t(got*2);
+        if(got<wanted) {
+          if(std::ferror(music)||custom||!got) { playing=false; mixer.restart(); break; }
+          std::rewind(music);
+        }
       }
     }
     auto& block=output[nextBuffer];

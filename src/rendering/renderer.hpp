@@ -8,6 +8,7 @@
 #include <map>
 #include <initializer_list>
 #include <algorithm>
+#include <cmath>
 namespace vr {
 class Renderer {
 public:
@@ -16,12 +17,25 @@ public:
   int measure(const std::string& text,float scale) const;
   void prepareLayout();
   void selectFont(int family);
-  void togglePdfZoom() { pdfFitWidth_=!pdfFitWidth_; pdfPan_=0; }
+  void togglePdfZoom() { pdfFitWidth_=!pdfFitWidth_; pdfZoom_=1; pdfPan_=0; pdfPanX_=0; pdfOverscroll_=0; }
   void panPdf(int direction);
-  void resetPdfPan() { pdfPan_=0; }
+  void resetPdfPan() { pdfPan_=0; pdfPanX_=0; pdfOverscroll_=0; }
+  bool pdfZoomed() const { return pdfZoom_>1.01f; }
+  void zoomPdf(float factor) { const float next=std::clamp(pdfZoom_*factor,1.0f,4.0f); const float ratio=next/pdfZoom_; pdfPan_=(pdfPan_+presentation_.content[0].height/2)*ratio-presentation_.content[0].height/2; pdfPanX_*=ratio; pdfZoom_=next; }
+  void endPdfScroll() { pdfOverscroll_=0; }
+  int scrollPdf(float pixels,float horizontal=0) {
+    pdfPanX_=std::clamp(pdfPanX_+horizontal,-pdfMaxPanX_/2,pdfMaxPanX_/2);
+    const float next=pdfPan_+pixels; pdfPan_=std::clamp(next,0.0f,pdfMaxPan_);
+    if(next>pdfMaxPan_)pdfOverscroll_=std::max(0.0f,pdfOverscroll_)+pixels;
+    else if(next<0)pdfOverscroll_=std::min(0.0f,pdfOverscroll_)+pixels;
+    else pdfOverscroll_=0;
+    if(std::abs(pdfOverscroll_)<48)return 0;
+    const int direction=pdfOverscroll_>0?1:-1; pdfOverscroll_=0; return direction;
+  }
+  void pdfPageBottom() { pdfPan_=1000000; }
   void prepareImages(std::initializer_list<const Page*> pages);
   Presentation readingPresentation(const ReadingSettings& settings,bool pdf=false) const;
-  void defaultPdfZoom() { pdfFitWidth_=presentation_.orientation==Orientation::Horizontal; pdfPan_=0; }
+  void defaultPdfZoom() { pdfFitWidth_=presentation_.orientation==Orientation::Horizontal; pdfZoom_=1; resetPdfPan(); }
   void panPdfPixels(float pixels) { pdfPan_=std::max(0.0f,std::min(pdfMaxPan_,pdfPan_+pixels)); }
   void configure(const Presentation& presentation);
   void begin(bool reading); void finish();
@@ -48,7 +62,7 @@ private:
   void drawScene(vita2d_texture* texture,float offset=0,unsigned color=0xffffffff);
   void clip(const Rect& area);
   bool pdfFitWidth_=false;
-  float pdfPan_=0,pdfMaxPan_=0;
+  float pdfPan_=0,pdfMaxPan_=0,pdfZoom_=1,pdfPanX_=0,pdfMaxPanX_=0,pdfOverscroll_=0;
   struct ImageTexture { vita2d_texture* texture=nullptr; std::size_t bytes=0; };
   std::map<std::string,ImageTexture> images_;
   void clearImages();

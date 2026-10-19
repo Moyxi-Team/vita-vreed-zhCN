@@ -5,9 +5,9 @@
 namespace vr {
 std::size_t pageForOffset(const std::vector<Page>& pages,std::size_t offset) {
   if(pages.empty())throw std::runtime_error(tr("No reader pages","Aucune page lisible"));
-  std::size_t index=0;
-  while(index+1<pages.size()&&pages[index+1].offset<=offset)++index;
-  return index;
+  const auto end=std::upper_bound(pages.begin(),pages.end(),offset,
+    [](std::size_t anchor,const Page& page){return anchor<page.offset;});
+  return end==pages.begin()?0:std::size_t(end-pages.begin()-1);
 }
 std::vector<Page> paginate(const Chapter& chapter,const Layout& l,const Measure& measure) {
   if(l.width<=0||l.height<l.lineHeight||l.lineHeight<=0)throw std::runtime_error(tr("Invalid viewport","Zone de lecture invalide"));
@@ -37,6 +37,8 @@ std::vector<Page> paginate(const Chapter& chapter,const Layout& l,const Measure&
       auto candidate=line+(line.empty()?"":" ")+word;
       if(measure(candidate,scale)<=l.width) { if(line.empty())lineOffset=base+begin; line=std::move(candidate); continue; }
       if(!line.empty()) { emit(line,scale,lineOffset,block.kind==Block::Kind::Paragraph); line.clear(); }
+      // A wrapped word normally fits intact. Only split oversized words into glyphs.
+      if(measure(word,scale)<=l.width) { line=word; lineOffset=base+begin; continue; }
       for(std::size_t j=0;j<word.size();) {
         std::size_t end=j+1;
         while(end<word.size()&&(static_cast<unsigned char>(word[end])&0xc0)==0x80)++end;

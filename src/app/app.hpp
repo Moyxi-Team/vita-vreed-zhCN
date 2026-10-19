@@ -32,7 +32,8 @@ private:
   std::size_t jumpPage_=0,jumpCount_=1;
   int settingRow_=0;
   std::string libraryDirectory_=config::books,browseDirectory_;
-  bool libraryOptions_=false,directoryBrowser_=false;
+  bool libraryOptions_=false,directoryBrowser_=false,musicBrowser_=false;
+  std::size_t musicFolders_=0;
   int libraryOption_=0,directoryOption_=0;
   std::vector<std::string> directoryChoices_;
   void browseDirectory(const std::string& path);

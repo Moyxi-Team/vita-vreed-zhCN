@@ -3,6 +3,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/touch.h>
 #include <algorithm>
+#include <cmath>
 namespace vr {
 Vita::Vita() {
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
@@ -35,6 +36,11 @@ Input Vita::poll() {
     for(int i=0;i<count;++i)contacts[i]={data.report[i].id,
       std::clamp((data.report[i].x-minX_)*959/rangeX_,0.0f,959.0f),
       std::clamp((data.report[i].y-minY_)*543/rangeY_,0.0f,543.0f)};
+    if(count==2) {
+      const float distance=std::hypot(contacts[0].x-contacts[1].x,contacts[0].y-contacts[1].y);
+      if(pinchDistance_>10&&contacts[0].id==pinchIdA_&&contacts[1].id==pinchIdB_)in.pinchScale=distance/pinchDistance_;
+      pinchDistance_=distance; pinchIdA_=contacts[0].id; pinchIdB_=contacts[1].id;
+    } else pinchDistance_=0;
     if(received!=0)in.touch=touch_.sample(contacts.data(),count,valid);
   }
   in.up=edge&SCE_CTRL_UP; in.down=edge&SCE_CTRL_DOWN;

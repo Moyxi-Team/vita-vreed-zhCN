@@ -12,7 +12,7 @@ public:
   struct VisiblePage { std::shared_ptr<const Page> page; Position position; std::size_t count=0; };
   VisiblePage secondPage(const Measure& measure);
   std::size_t pageCount() const { return current_->pages.size(); }
-  std::size_t chapterCount() const { return epub_.spine.size(); }
+  std::size_t chapterCount() const { return epub_->spine.size(); }
   bool currentPageContains(std::size_t chapter,std::size_t offset) const;
   std::size_t totalPageCount(const Measure& measure);
   std::size_t globalPageIndex() const;
@@ -20,9 +20,10 @@ public:
   Position position;
 private:
   struct ChapterPages { std::size_t index; Chapter content; std::vector<Page> pages; };
-  Epub epub_; Layout layout_;
+  std::shared_ptr<const Epub> epub_; Layout layout_;
   std::shared_ptr<const ChapterPages> current_,preview_;
-  std::vector<std::size_t> pageCounts_;
+  // Immutable cumulative counts: copies used by page-turn transactions stay O(1).
+  std::shared_ptr<const std::vector<std::size_t>> pageEnds_;
   std::shared_ptr<const ChapterPages> load(std::size_t index,const Measure& measure) const;
   void updateOffset();
 };

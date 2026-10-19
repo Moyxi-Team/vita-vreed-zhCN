@@ -71,3 +71,22 @@ Each release includes **Vreed-Sources.tar.gz**, containing the corresponding app
 Vreed is distributed under **AGPL-3.0-or-later**. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md). MuPDF is from Artifex; the patched vita2d font renderer retains its MIT license, and DejaVu fonts retain their original license.
 
 “Mascot's Library Visit” is original music by the project author, included with their permission. The Vreed mascot and branding were supplied by the project author; additional mascot poses and the transparent library logo were prepared with image generation tools. Asset provenance is documented in `assets/branding/` and `assets/audio/`.
+
+## Musique personnalisée et gestes PDF
+
+Dans la bibliothèque, appuyez sur Triangle puis choisissez **Choisir la musique de fond (WAV)**.
+Parcourez les dossiers et sélectionnez votre fichier. Le choix est conservé au redémarrage.
+L'entrée **Musique par défaut** rétablit la piste fournie. Si le fichier choisi a été déplacé
+ou supprimé, l'application utilise la musique par défaut.
+
+Format accepté : WAV PCM stéréo, 16 bits, 48 000 Hz. Pour convertir un morceau :
+
+```sh
+ffmpeg -i mon-morceau.mp3 -ac 2 -ar 48000 -c:a pcm_s16le ma-musique.wav
+```
+
+Dans un PDF, pincez avec deux doigts pour zoomer jusqu'à quatre fois la taille d'affichage.
+Glissez un doigt pour parcourir la page ; en zoom, le déplacement fonctionne aussi horizontalement.
+Continuez à glisser en haut ou en bas pour passer à la page précédente ou suivante.
+Un double toucher au centre, ou la touche Croix, alterne entre page entière et largeur de page.
+Les gâchettes restent disponibles pour changer de page.
