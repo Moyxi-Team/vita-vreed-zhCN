@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <algorithm>
 #include <cmath>
+#include "reader/pdf_viewport.hpp"
 namespace vr {
 class Renderer {
 public:
@@ -17,26 +18,20 @@ public:
   int measure(const std::string& text,float scale) const;
   void prepareLayout();
   void selectFont(int family);
-  void togglePdfZoom() { pdfFitWidth_=!pdfFitWidth_; pdfZoom_=1; pdfPan_=0; pdfPanX_=0; pdfOverscroll_=0; }
+  void togglePdfZoom() { pdfView_.toggleFit(); }
+  void fitPdfPage() { pdfView_.defaults(false); }
   void panPdf(int direction);
-  void resetPdfPan() { pdfPan_=0; pdfPanX_=0; pdfOverscroll_=0; }
-  bool pdfZoomed() const { return pdfZoom_>1.01f; }
-  void zoomPdf(float factor) { const float next=std::clamp(pdfZoom_*factor,1.0f,4.0f); const float ratio=next/pdfZoom_; pdfPan_=(pdfPan_+presentation_.content[0].height/2)*ratio-presentation_.content[0].height/2; pdfPanX_*=ratio; pdfZoom_=next; }
-  void endPdfScroll() { pdfOverscroll_=0; }
-  int scrollPdf(float pixels,float horizontal=0) {
-    pdfPanX_=std::clamp(pdfPanX_+horizontal,-pdfMaxPanX_/2,pdfMaxPanX_/2);
-    const float next=pdfPan_+pixels; pdfPan_=std::clamp(next,0.0f,pdfMaxPan_);
-    if(next>pdfMaxPan_)pdfOverscroll_=std::max(0.0f,pdfOverscroll_)+pixels;
-    else if(next<0)pdfOverscroll_=std::min(0.0f,pdfOverscroll_)+pixels;
-    else pdfOverscroll_=0;
-    if(std::abs(pdfOverscroll_)<48)return 0;
-    const int direction=pdfOverscroll_>0?1:-1; pdfOverscroll_=0; return direction;
-  }
-  void pdfPageBottom() { pdfPan_=1000000; }
+  void resetPdfPan() { pdfView_.resetPan(); }
+  bool pdfZoomed() const { return pdfView_.zoomed(); }
+  void zoomPdf(float factor,float x,float y,bool doubleTap=false);
+  void stopPdfMotion() { pdfView_.beginDrag(); }
+  void dragPdf(float x,float y,double now) { pdfView_.drag(x,y,now); }
+  void panPdfPixels(float x,float y) { pdfView_.stop(); pdfView_.pan(x,y); }
+  void releasePdf(double now) { pdfView_.release(now); }
+  void tickPdf(double now) { pdfView_.tick(now); }
   void prepareImages(std::initializer_list<const Page*> pages);
   Presentation readingPresentation(const ReadingSettings& settings,bool pdf=false) const;
-  void defaultPdfZoom() { pdfFitWidth_=presentation_.orientation==Orientation::Horizontal; pdfZoom_=1; resetPdfPan(); }
-  void panPdfPixels(float pixels) { pdfPan_=std::max(0.0f,std::min(pdfMaxPan_,pdfPan_+pixels)); }
+  void defaultPdfZoom() { pdfView_.defaults(presentation_.orientation==Orientation::Horizontal); }
   void configure(const Presentation& presentation);
   void begin(bool reading); void finish();
   void library(const std::vector<Book>& books,std::size_t selected,double nowMs=0);
@@ -61,8 +56,7 @@ private:
   void projection(Orientation orientation);
   void drawScene(vita2d_texture* texture,float offset=0,unsigned color=0xffffffff);
   void clip(const Rect& area);
-  bool pdfFitWidth_=false;
-  float pdfPan_=0,pdfMaxPan_=0,pdfZoom_=1,pdfPanX_=0,pdfMaxPanX_=0,pdfOverscroll_=0;
+  PdfViewport pdfView_;
   struct ImageTexture { vita2d_texture* texture=nullptr; std::size_t bytes=0; };
   std::map<std::string,ImageTexture> images_;
   void clearImages();

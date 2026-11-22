@@ -7,6 +7,11 @@ inline void orientInput(Input& in,Orientation orientation) {
   const bool up=in.up,down=in.down;
   const auto touch=readingTouch({in.touch.x,in.touch.y},orientation);
   in.touch.x=touch.x; in.touch.y=touch.y;
+  const auto center=readingTouch({in.pinch.x,in.pinch.y},orientation);
+  in.pinch.x=center.x; in.pinch.y=center.y;
+  const float dx=in.pinch.dx,dy=in.pinch.dy;
+  if(orientation==Orientation::VerticalRight) { in.pinch.dx=dy; in.pinch.dy=-dx; }
+  else { in.pinch.dx=-dy; in.pinch.dy=dx; }
   if(orientation==Orientation::VerticalRight) {
     in.up=in.right; in.down=in.left;
     in.previous=up||in.triggerPrevious; in.next=down||in.triggerNext;

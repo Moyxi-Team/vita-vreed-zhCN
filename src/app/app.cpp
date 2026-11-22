@@ -171,8 +171,9 @@ void App::run() {
   bool running=true;
   while(running) {
     auto input=platform_.poll();
+    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&books_[selected_].format==Book::Format::Pdf)input.touch=input.documentTouch;
     if(state_!=State::Library)orientInput(input,presentation_.orientation);
-    if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump)pdfTouch_=PdfGesture{};
+    if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump||input.bookmark) { pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); }
     if(lastFrame_>0) {
       const auto delta=input.nowMs-lastFrame_; frameStats_.frame(delta);
       if(delta>interaction::pauseGapMs)finishTurn(input.nowMs);
@@ -260,6 +261,7 @@ void App::run() {
             }
           } else error_=tr("Bookmark: ","Signet : ")+storageFailure;
         } else if(books_[selected_].format==Book::Format::Pdf&&(input.open||input.up||input.down)) {
+          pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion();
           finishTurn(input.nowMs);
           if(input.open)renderer_.togglePdfZoom();
           else renderer_.panPdf(input.down?1:-1);
@@ -267,18 +269,21 @@ void App::run() {
           pdfTouch_=PdfGesture{};
           requestTurn(input.next?1:-1,measure);
         } else if(books_[selected_].format==Book::Format::Pdf) {
-          if(input.touch.phase==TouchPhase::Down||input.touch.phase==TouchPhase::Up||input.touch.phase==TouchPhase::Cancel)renderer_.endPdfScroll();
-          if(input.pinchScale!=1) { renderer_.zoomPdf(input.pinchScale); pdfTouch_=PdfGesture{}; }
-          const auto action=pdfTouch_.update(input.touch,input.nowMs,presentation_.width,renderer_.pdfZoomed());
-          if(action.turn)requestTurn(action.turn,measure);
-          else if(action.zoom)renderer_.togglePdfZoom();
-          else if(action.pan||action.panX) {
-            const int direction=renderer_.scrollPdf(action.pan,action.panX);
-            if(direction) {
-              const auto before=session_.position.chapter;
-              requestTurn(direction,measure); turnEvents(turn_.tick(input.nowMs),input.nowMs);
-              if(direction<0&&session_.position.chapter!=before)renderer_.pdfPageBottom();
-            }
+          if(input.pinch.active) {
+            pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion();
+            renderer_.panPdfPixels(-input.pinch.dx,-input.pinch.dy);
+            renderer_.zoomPdf(input.pinch.scale,input.pinch.x,input.pinch.y);
+          } else {
+            if(input.touch.phase==TouchPhase::Down||input.touch.phase==TouchPhase::Cancel)renderer_.stopPdfMotion();
+            const auto action=pdfTouch_.update(input.touch,input.nowMs,presentation_.width,renderer_.pdfZoomed(),presentation_.height);
+            if(action.turn||action.control==0||action.control==4) {
+              const int direction=action.control==0?-1:action.control==4?1:action.turn;
+              pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); requestTurn(direction,measure);
+            } else if(action.control==2)renderer_.fitPdfPage();
+            else if(action.control==1||action.control==3)renderer_.zoomPdf(action.control==1?0.8f:1.25f,presentation_.width/2,presentation_.height/2);
+            else if(action.zoom)renderer_.zoomPdf(1,action.x,action.y,true);
+            else if(action.pan||action.panX)renderer_.dragPdf(action.panX,action.pan,input.nowMs);
+            if(action.release)renderer_.releasePdf(input.nowMs);
           }
         } else {
           const auto direction=swipe_.update(input.touch);
@@ -290,6 +295,7 @@ void App::run() {
       }
     } catch(const std::exception& e) { error_=e.what(); }
     const auto renderNow=platform_.nowMs();
+    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&books_[selected_].format==Book::Format::Pdf)renderer_.tickPdf(renderNow);
     if(state_==State::Reader) {
       turnEvents(turn_.tick(renderNow),renderNow);
       const bool changed=refreshPages_; refreshSecond(measure);

@@ -11,25 +11,24 @@ int main(int argc,char** argv) {
   if(argc!=2)return 2;
   {
     ReadingSettings s; auto wide=presentation(s,[](float){return 30;},true);
-    require(wide.content[0].width==944&&wide.content[0].height>=480);
+    require(wide.content[0].width==944&&wide.content[0].height>=450&&wide.content[0].y+wide.content[0].height<=wide.height-78);
     s.orientation=Orientation::VerticalRight;
     auto normal=presentation(s,[](float){return 30;});
     auto pdf=presentation(s,[](float){return 30;},true);
-    require(normal.content[0].width==pdf.content[0].width&&normal.content[0].height==pdf.content[0].height);
+    require(normal.content[0].width==pdf.content[0].width&&pdf.content[0].y+pdf.content[0].height<=pdf.height-78);
     PdfGesture gesture;
     require(!gesture.update({TouchPhase::Down,1,800,200},0,960).turn);
-    require(gesture.update({TouchPhase::Up,1,800,200},100,960).turn==1);
-    gesture.update({TouchPhase::Down,1,100,200},200,960);
-    require(gesture.update({TouchPhase::Up,1,100,200},300,960).turn==-1);
-    gesture.update({TouchPhase::Down,1,600,200},400,960);
-    require(!gesture.update({TouchPhase::Move,1,450,205},450,960).turn);
-    require(gesture.update({TouchPhase::Up,1,450,205},500,960).turn==1);
-    gesture.update({TouchPhase::Down,1,600,300},600,960);
-    require(gesture.update({TouchPhase::Move,1,600,200},650,960).pan==100);
-    require(!gesture.update({TouchPhase::Up,1,600,200},700,960).turn);
-    gesture.update({TouchPhase::Down,1,800,200},800,960);
-    gesture.update({TouchPhase::Cancel,1,800,200},850,960);
-    require(!gesture.update({TouchPhase::Up,1,800,200},900,960).turn);
+    require(!gesture.update({TouchPhase::Up,1,800,200},100,960).turn);
+    require(gesture.update({},401,960).turn==1);
+    gesture.update({TouchPhase::Down,1,600,200},500,960);
+    require(!gesture.update({TouchPhase::Move,1,450,205},550,960).turn);
+    require(gesture.update({TouchPhase::Up,1,450,205},600,960).turn==1);
+    gesture.update({TouchPhase::Down,1,600,300},700,960);
+    require(gesture.update({TouchPhase::Move,1,600,200},750,960).pan==100);
+    require(!gesture.update({TouchPhase::Up,1,600,200},800,960).turn);
+    gesture.update({TouchPhase::Down,1,800,200},900,960);
+    gesture.update({TouchPhase::Cancel,1,800,200},950,960);
+    require(!gesture.update({TouchPhase::Up,1,800,200},1000,960).turn);
   }
   for(auto orientation:{Orientation::VerticalRight,Orientation::VerticalLeft}) {
     ReadingSettings s; s.orientation=orientation; s.bookLayout=BookLayout::Spread;

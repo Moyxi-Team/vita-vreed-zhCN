@@ -238,16 +238,9 @@ void Renderer::drawPage(const Page& page,int index,Position position,std::size_t
     const auto it=images_.find(image.image->key);
     if(it!=images_.end()&&it->second.texture) {
       if(image.image->rgba) {
-        const float scale=pdfZoom_*(pdfFitWidth_?float(area.width)/image.image->width:
-          std::min(float(area.width)/image.image->width,float(area.height)/image.image->height));
-        const float h=image.image->height*scale,w=image.image->width*scale;
-        const float maxPan=std::max(0.0f,h-area.height);
-        pdfMaxPan_=std::max(pdfMaxPan_,maxPan);
-        pdfMaxPanX_=std::max(0.0f,w-area.width);
-        pdfPanX_=std::clamp(pdfPanX_,-pdfMaxPanX_/2,pdfMaxPanX_/2);
-        pdfPan_=std::clamp(pdfPan_,0.0f,maxPan);
-        const float y=maxPan>0?-pdfPan_:(area.height-h)/2;
-        vita2d_draw_texture_scale(it->second.texture,area.x+(area.width-w)/2-pdfPanX_,area.y+y,scale,scale);
+        if(index==0)pdfView_.geometry(area.width,area.height,image.image->width,image.image->height);
+        auto view=pdfView_; view.geometry(area.width,area.height,image.image->width,image.image->height);
+        vita2d_draw_texture_scale(it->second.texture,area.x+view.x(),area.y+view.y(),view.scale(),view.scale());
       } else vita2d_draw_texture_scale(it->second.texture,area.x+(area.width-image.width)/2,area.y+image.y,float(image.width)/image.image->width,float(image.height)/image.image->height);
     }
     else text(area.x,area.y+image.y+24,tr("Image unavailable","Illustration indisponible"),0.8f,presentation_.theme.secondary);
@@ -260,7 +253,8 @@ void Renderer::drawPage(const Page& page,int index,Position position,std::size_t
   const auto paper=presentation_.paper[index];
   const int width=measure(label,0.8f);
   const int x=presentation_.pageCount==2?(index==0?area.x:area.x+area.width-width):(presentation_.width-width)/2;
-  text(x,presentation_.theme.physical?paper.y+paper.height-24:presentation_.height-34,label,0.8f,presentation_.theme.secondary);
+  const bool pdf=!page.images.empty()&&page.images.front().image->rgba;
+  text(x,pdf?presentation_.height-54:presentation_.theme.physical?paper.y+paper.height-24:presentation_.height-34,label,0.8f,presentation_.theme.secondary);
 }
 bool Renderer::captureOpening(const std::vector<Book>& books,std::size_t selected,Session& session,const Session::VisiblePage& second) {
   vita2d_wait_rendering_done(); if(!ensureSurfaces())return false;
@@ -296,7 +290,6 @@ void Renderer::opening(float progress,std::size_t selected) {
   if(t>0.75f)drawScene(destination_,0,RGBA8(255,255,255,int(255*smoothStep((t-0.75f)/0.25f))));
 }
 void Renderer::reader(const Book& book,const Page& page,Position p,std::size_t count,std::size_t chapters,const Session::VisiblePage& second,float ribbon) {
-  pdfMaxPan_=0;
   paint(paper_);
   for(int i=0;i<presentation_.pageCount&&book.format!=Book::Format::Pdf;++i) {
     const auto paper=presentation_.paper[i];
@@ -307,9 +300,22 @@ void Renderer::reader(const Book& book,const Page& page,Position p,std::size_t c
   drawPage(page,0,p,count,chapters);
   if(presentation_.pageCount==2&&second.page)drawPage(*second.page,1,second.position,second.count,chapters);
   drawRibbon(ribbon);
-  if(book.format==Book::Format::Pdf)text(16,presentation_.height-6,tr("X / double tap: zoom · Pinch · Drag to scroll","X / double toucher : zoom · Pincer · Glisser pour défiler"),0.65f,presentation_.theme.secondary);
+  if(book.format==Book::Format::Pdf) {
+    const int w=std::min(480,presentation_.width-16),left=(presentation_.width-w)/2,y=presentation_.height-44;
+    const char* labels[]={tr("Prev","Préc."),"-",tr("Fit","Page"),"+",tr("Next","Suiv.")};
+    for(int i=0;i<5;++i) {
+      vita2d_draw_rectangle(left+i*w/5+2,y,w/5-4,40,presentation_.theme.paper);
+      const int tw=measure(labels[i],0.8f);
+      text(left+i*w/5+(w/5-tw)/2,y+27,labels[i],0.8f,presentation_.theme.text);
+    }
+  }
 }
-void Renderer::panPdf(int direction) { pdfPan_=std::clamp(pdfPan_+direction*64.0f,0.0f,pdfMaxPan_); }
+void Renderer::panPdf(int direction) { panPdfPixels(0,direction*64.0f); }
+void Renderer::zoomPdf(float factor,float x,float y,bool doubleTap) {
+  const auto area=presentation_.content[presentation_.pageCount==2&&x>=presentation_.paper[1].x?1:0];
+  if(doubleTap)pdfView_.doubleTap(x-area.x,y-area.y);
+  else pdfView_.zoomAt(factor,x-area.x,y-area.y);
+}
 void Renderer::drawRibbon(float amount) {
   if(!presentation_.theme.physical||amount<0)return;
   const auto sheet=presentation_.paper[presentation_.pageCount-1];
@@ -397,9 +403,9 @@ bool Renderer::captureTurn(const Book& book,Session& current,const Session::Visi
   vita2d_wait_rendering_done();
   if(!ensureSurfaces())return false;
   capture(source_,book,current,currentSecond);
-  const float pan=pdfPan_,maxPan=pdfMaxPan_; pdfPan_=0;
+  const auto view=pdfView_; pdfView_.resetPan();
   capture(destination_,book,next,nextSecond);
-  pdfPan_=pan; pdfMaxPan_=maxPan; return true;
+  pdfView_=view; return true;
 }
 void Renderer::transition(const PageTransition& motion) {
   if(!source_||!destination_)return;

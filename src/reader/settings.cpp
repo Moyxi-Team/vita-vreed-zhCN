@@ -45,6 +45,7 @@ Presentation presentation(const ReadingSettings& s,const HeightMeasure& measure,
       p.content[i]={i*width+8,8,width-16,p.height-54};
     }
   }
+  if(pdf)for(int i=0;i<p.pageCount;++i)p.content[i].height=std::min(p.content[i].height,p.height-78-p.content[i].y);
   p.layout.width=p.content[0].width; p.layout.height=p.content[0].height;
   if(p.layout.lineHeight>p.layout.height)throw std::runtime_error(tr("Font is too tall for the reading viewport","Police trop grande pour la zone de lecture"));
   return p;
