@@ -6,6 +6,9 @@ namespace vr {
 struct PdfTouchAction { int turn=0; float pan=0,panX=0; bool zoom=false,release=false; float x=0,y=0; int control=-1; };
 class PdfGesture {
 public:
+  void resumePan(const TouchPoint& p,double now) {
+    *this=PdfGesture{}; start_=last_=p; started_=now; active_=panning_=true;
+  }
   PdfTouchAction update(const TouchPoint& p,double now,int width,bool zoomed=false,int height=0) {
     PdfTouchAction result; result.x=p.x; result.y=p.y;
     if(p.phase==TouchPhase::Cancel) { *this=PdfGesture{}; return result; }
@@ -13,7 +16,8 @@ public:
       secondTap_=now-lastTap_<=300&&std::hypot(p.x-tapX_,p.y-tapY_)<32;
       pendingTurn_=0; start_=last_=p; started_=now; active_=true; panning_=false;
       control_=pdfControlAt(p.x,p.y,width,height); controlCanceled_=false;
-      if(control_>=0)lastTap_=-1000; return result;
+      if(control_>=0)lastTap_=-1000;
+      return result;
     }
     if(!active_) {
       if(pendingTurn_&&now-lastTap_>300) { result.turn=pendingTurn_; pendingTurn_=0; }

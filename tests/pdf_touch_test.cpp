@@ -60,4 +60,10 @@ int main() {
   gesture.update({TouchPhase::Up,1,800,200},1250,960);
   gesture.update({TouchPhase::Cancel,1,800,200},1260,960);
   require(!gesture.update({},1700,960).turn,"cancel clears delayed navigation");
+  gesture.resumePan({TouchPhase::Down,3,480,520},1800);
+  action=gesture.update({TouchPhase::Up,3,480,520},1850,960,true,544);
+  require(action.control<0&&!action.turn&&!action.zoom,"remaining pinch finger cannot activate toolbar on lift");
+  gesture.resumePan({TouchPhase::Down,3,480,300},1900);
+  action=gesture.update({TouchPhase::Move,3,479,298},1916,960,true,544);
+  require(near(action.panX,1)&&near(action.pan,2),"pinch handoff continues pan without a new threshold");
 }
