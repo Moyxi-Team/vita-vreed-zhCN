@@ -274,9 +274,10 @@ void App::run() {
             renderer_.panPdfPixels(-input.pinch.dx,-input.pinch.dy);
             renderer_.zoomPdf(input.pinch.scale,input.pinch.x,input.pinch.y);
           } else {
+            const bool continuePan=input.touch.phase==TouchPhase::Down&&(input.pinch.ended||renderer_.pdfMoving());
             if(input.touch.phase==TouchPhase::Down||input.touch.phase==TouchPhase::Cancel)renderer_.stopPdfMotion();
             auto point=input.touch;
-            if(input.pinch.ended&&point.phase==TouchPhase::Down) {
+            if(continuePan) {
               pdfTouch_.resumePan(point,input.nowMs); point.phase=TouchPhase::None;
             }
             const auto action=pdfTouch_.update(point,input.nowMs,presentation_.width,renderer_.pdfZoomed(),presentation_.height);

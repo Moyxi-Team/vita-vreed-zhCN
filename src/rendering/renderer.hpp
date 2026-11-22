@@ -23,6 +23,7 @@ public:
   void panPdf(int direction);
   void resetPdfPan() { pdfView_.resetPan(); }
   bool pdfZoomed() const { return pdfView_.zoomed(); }
+  bool pdfMoving() const { return pdfView_.moving(); }
   void zoomPdf(float factor,float x,float y,bool doubleTap=false);
   void stopPdfMotion() { pdfView_.beginDrag(); }
   void dragPdf(float x,float y,double now) { pdfView_.drag(x,y,now); }
