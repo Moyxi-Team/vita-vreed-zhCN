@@ -2,7 +2,7 @@
 
 **Development version: 00.14 — PDF touch overhaul.** Pinch to zoom around the fingers' midpoint, move two fingers together to reposition the page, or double-tap to zoom at a point and back out. A single finger pans in both directions while zoomed, with bounded inertial scrolling on release. After pinching, lift one finger and continue dragging with the other. Touch again to stop motion. At base zoom, horizontal swipes change pages; zoomed drags and scrolling past the page edges do not. A bottom touch bar provides **Prev / − / Fit / + / Next**, including page changes while zoomed. Edge single taps wait briefly to distinguish a double tap. X still toggles whole-page/width fit; L/R still changes pages. Existing EPUB gestures are retained.
 
-**Development version: 00.13.** Vreed now starts in **English** by default, including after upgrading without a language preference. From the library, press **Triangle → Language / Langue → Cross** to switch to **Français**. The change applies immediately and persists across restarts. Select **Langue / Language** again to return to English. Reading controls, settings, directory browsing and Vreed's own errors follow the chosen language; book contents/titles and dependency diagnostic details are not translated.
+Since 00.13, Vreed starts in **English** by default, including after upgrading without a language preference. From the library, press **Triangle → Language / Langue → Cross** to switch to **Français**. The change applies immediately and persists across restarts. Select **Langue / Language** again to return to English. Reading controls, settings, directory browsing and Vreed's own errors follow the chosen language; book contents/titles and dependency diagnostic details are not translated.
 
 Since 00.12, the main library offers **Triangle → Choose books folder** (Français: **Choisir le dossier des livres**). Browse folders and select **Select this folder**. **Other storage** lists Vita mount points, including ux0 and uma0. The selected folder is saved for future launches and applies to both EPUB and PDF files. **Restore default folder** restores `ux0:/data/VitaReader/books/`; **Refresh books** rescans the current folder. Circle returns from the folder selector; Triangle closes the menu. Touch selects a row and a second tap opens it; L/R jumps eight entries.
 
@@ -10,7 +10,7 @@ A native EPUB and PDF reader for homebrew-enabled **PS Vita** systems. Browse a 
 
 Since 00.11, PDF navigation uses immediate page changes, reuses recently rendered pages, and supports swipe/tap page turns plus vertical touch panning. Landscape PDFs use almost the full screen width by default; Cross switches to whole-page fit. Portrait sizing is unchanged. The published 00.10 beta remains available in Releases; newer development builds are provided through Actions.
 
-The [00.13 build](https://github.com/ocelot-oss/Vreed/actions/runs/38947267427) passed all nine portable suites and native Vita packaging. Its VPK and complete sources are available in that run's temporary artifacts; bilingual label spacing, folder browsing on mounted Vita storage, PDF latency and touch comfort still require device feedback.
+The [00.14 build](https://github.com/ocelot-oss/Vreed/actions/runs/44970915038) passed all eleven portable suites and native Vita packaging. Its VPK and complete sources are available in that run's temporary artifacts. PDF touch logic and camera math are regression-tested; real Vita touch comfort, frame pacing and uncached page-render latency still require device feedback.
 
 ## Download and install
 
@@ -28,7 +28,7 @@ Updates retain the title ID `VITARD001` and the existing `ux0:/data/VitaReader/`
 - **OLED NIGHT:** a true-black background with subdued text.
 - **Portrait:** press **Triangle → Orientation → Portrait right / Portrait left** (Français: **Vertical droite / Vertical gauche**), then rotate the Vita. EPUB text reflows into a 544×960 single page; PDF pages keep their original layout. Touch and directional controls follow the orientation. L/R keep their previous/next roles. Returning to horizontal restores your spread preference.
 - **Fonts:** System, Serif, Sans and Mono, with adjustable size, spacing and margins. Wrapped body paragraphs are justified; headings and final paragraph lines remain left-aligned.
-- **PDF:** landscape starts in width-fit with narrow margins; portrait starts in page-fit. Press **Cross** to switch, then use **Up/Down** or drag vertically to pan a magnified page. Swipe horizontally or tap the left/right side to change pages. Page turns are immediate, and a bounded cache reuses up to three recent page rasters. PDFs retain their original fonts and illustrations.
+- **PDF:** landscape starts in width-fit with narrow margins; portrait starts in page-fit. Pinch or double-tap to zoom, then drag in either direction with inertial scrolling. At base zoom, horizontal swipes and side taps change pages. The bottom **Prev / − / Fit / + / Next** bar also works while zoomed. **Cross** toggles page/width fit; **Up/Down** pans. Page turns are immediate, and a bounded cache reuses up to three recent page rasters. PDFs retain their original fonts and illustrations.
 
 The library shows colored book spines, moving mascot poses and an opening-book animation. Original music by the project author plays in the library and fades when reading begins. Page sounds, animation style and volume are adjustable.
 
@@ -89,6 +89,7 @@ ffmpeg -i mon-morceau.mp3 -ac 2 -ar 48000 -c:a pcm_s16le ma-musique.wav
 
 Dans un PDF, pincez avec deux doigts pour zoomer jusqu'à quatre fois la taille d'affichage.
 Glissez un doigt pour parcourir la page ; en zoom, le déplacement fonctionne aussi horizontalement.
-Continuez à glisser en haut ou en bas pour passer à la page précédente ou suivante.
-Un double toucher au centre, ou la touche Croix, alterne entre page entière et largeur de page.
-Les gâchettes restent disponibles pour changer de page.
+Le déplacement se prolonge brièvement avec de l'inertie, puis s'arrête aux limites de la page.
+Un double toucher zoome sur le point visé ou revient au zoom de base. La touche Croix alterne entre page entière et largeur.
+La barre tactile **Préc. / − / Page / + / Suiv.** et les gâchettes permettent de changer de page même en zoom.
+Au zoom de base, un swipe horizontal ou un tap latéral permet aussi de naviguer ; le tap attend 300 ms pour reconnaître un éventuel double toucher.

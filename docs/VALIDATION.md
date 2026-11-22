@@ -1,5 +1,11 @@
 # Validation gate
 
+## PDF touch camera and gestures — version 00.14
+
+[Run 44970915038](https://github.com/ocelot-oss/Vreed/actions/runs/44970915038) passed all eleven portable suites and native Vita packaging for `a4e6a22d87129ed79530cc0b828aaec51a92f290`. New PDF touch traces cover anchored zoom, bounded pan, inertia and interruption, frame-subdivision independence, pinch contact reorder/replacement/cancellation, portrait transforms, edge double-tap disambiguation, initial pan deltas, zoomed drag isolation, toolbar actions, remaining-finger handoff and cancellation of delayed page turns. Existing orientation tests now check the toolbar's reserved content area. The touch that stops inertia is consumed as a pan contact rather than a navigation tap.
+
+The downloaded 32628721-byte VPK passed SHA-256, ZIP integrity, SFO version/title ID, branding and license checks. The camera reuses the loaded page texture while fingers move. Actual Vita frame pacing, touch comfort, pinch-to-one-finger handoff and raster readability at high zoom remain hardware checks; uncached MuPDF page turns can still block while rendering. See [PDF touch device checks](DEVICE_REVIEW_11.md).
+
 ## English default and French option — version 00.13
 
 [Run 38947267427](https://github.com/ocelot-oss/Vreed/actions/runs/38947267427) passed all nine portable suites and native Vita packaging for `d552866b7234a7fbb4d517e99817233b1da36ab7`. The language suite verifies English by default, French and English persistence, shared live setting labels across translation units, invalid-value rejection, malformed-file fallback and backup reads. Existing EPUB/PDF, touch, folder, layout and session suites remain green.
