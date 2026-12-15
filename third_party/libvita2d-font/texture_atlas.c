@@ -44,6 +44,27 @@ void texture_atlas_free(texture_atlas *atlas)
 	free(atlas);
 }
 
+/* 图集写满后回收全部字形：重新建立打包区域与索引，
+   使后续文字仍可正常绘制，而不是整段静默丢字 */
+void texture_atlas_clear(texture_atlas *atlas)
+{
+	bp2d_rectangle rect;
+
+	if (!atlas)
+		return;
+
+	bp2d_free(atlas->bp_root);
+	int_htab_free(atlas->htab);
+
+	rect.x = 0;
+	rect.y = 0;
+	rect.w = vita2d_texture_get_width(atlas->texture);
+	rect.h = vita2d_texture_get_height(atlas->texture);
+
+	atlas->bp_root = bp2d_create(&rect);
+	atlas->htab = int_htab_create(256);
+}
+
 int texture_atlas_insert(texture_atlas *atlas, unsigned int character,
 			 const bp2d_size *size,
 			 const texture_atlas_entry_data *data,

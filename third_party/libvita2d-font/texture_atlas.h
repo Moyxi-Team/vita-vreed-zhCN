@@ -30,6 +30,7 @@ typedef struct texture_atlas {
 
 texture_atlas *texture_atlas_create(int width, int height, SceGxmTextureFormat format);
 void texture_atlas_free(texture_atlas *atlas);
+void texture_atlas_clear(texture_atlas *atlas);
 int texture_atlas_insert(texture_atlas *atlas, unsigned int character,
 			 const bp2d_size *size,
 			 const texture_atlas_entry_data *data,

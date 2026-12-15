@@ -11,8 +11,25 @@
 #include "utils.h"
 #include "shared.h"
 
-#define ATLAS_DEFAULT_W 1024
-#define ATLAS_DEFAULT_H 1024
+/* 中文字形数量大（单字号上千字），原 1024×1024 图集在浏览书库后即写满，
+   写满后新字形会被静默丢弃（按钮、选项文字缺字）。放大到 2048×2048，
+   极端情况下回退到 1024×1024 保证仍能启动。 */
+#define ATLAS_DEFAULT_W 2048
+#define ATLAS_DEFAULT_H 2048
+#define ATLAS_FALLBACK_W 1024
+#define ATLAS_FALLBACK_H 1024
+
+static texture_atlas *create_font_atlas(void)
+{
+	texture_atlas *atlas = texture_atlas_create(ATLAS_DEFAULT_W,
+						    ATLAS_DEFAULT_H,
+						    SCE_GXM_TEXTURE_FORMAT_U8_R111);
+	if (!atlas)
+		atlas = texture_atlas_create(ATLAS_FALLBACK_W,
+					     ATLAS_FALLBACK_H,
+					     SCE_GXM_TEXTURE_FORMAT_U8_R111);
+	return atlas;
+}
 
 typedef enum {
 	VITA2D_LOAD_FONT_FROM_FILE,
@@ -95,8 +112,7 @@ vita2d_font *vita2d_load_font_file(const char *filename)
 
 	font->load_from = VITA2D_LOAD_FONT_FROM_FILE;
 
-	font->atlas = texture_atlas_create(ATLAS_DEFAULT_W, ATLAS_DEFAULT_H,
-		SCE_GXM_TEXTURE_FORMAT_U8_R111);
+	font->atlas = create_font_atlas();
 
 	return font;
 }
@@ -138,8 +154,7 @@ vita2d_font *vita2d_load_font_mem(const void *buffer, unsigned int size)
 
 	font->load_from = VITA2D_LOAD_FONT_FROM_MEM;
 
-	font->atlas = texture_atlas_create(ATLAS_DEFAULT_W, ATLAS_DEFAULT_H,
-		SCE_GXM_TEXTURE_FORMAT_U8_R111);
+	font->atlas = create_font_atlas();
 
 	return font;
 }
@@ -227,7 +242,12 @@ static int generic_font_draw_text(vita2d_font *font, int draw,
 	FT_Bool use_kerning;
 	FTC_FaceID face_id = (FTC_FaceID)font;
 	FT_UInt previous = 0;
-	vita2d_texture *tex = font->atlas->texture;
+	vita2d_texture *tex;
+
+	if (!font || !font->atlas || !font->atlas->texture)
+		return 0;
+
+	tex = font->atlas->texture;
 
 	int i;
 	unsigned int character;
@@ -272,19 +292,26 @@ static int generic_font_draw_text(vita2d_font *font, int draw,
 		}
 
 		if (!texture_atlas_get(font->atlas, glyph_index * 256u + size, &rect, &data)) {
-			FTC_ImageCache_LookupScaler(font->imagecache,
-						    &scaler,
-						    flags,
-						    glyph_index,
-						    &glyph,
-						    NULL);
-
-			if (!atlas_add_glyph(font->atlas, glyph_index * 256u + size,
-					     (FT_BitmapGlyph)glyph, size)) {
+			const unsigned int key = glyph_index * 256u + size;
+			glyph = NULL;
+			if (FTC_ImageCache_LookupScaler(font->imagecache,
+							&scaler,
+							flags,
+							glyph_index,
+							&glyph,
+							NULL) != 0 || !glyph)
 				continue;
+
+			if (!atlas_add_glyph(font->atlas, key,
+					     (FT_BitmapGlyph)glyph, size)) {
+				/* 图集已满：回收一次再重试，避免该字符此后永久缺字 */
+				texture_atlas_clear(font->atlas);
+				if (!atlas_add_glyph(font->atlas, key,
+						     (FT_BitmapGlyph)glyph, size))
+					continue;
 			}
 
-			if (!texture_atlas_get(font->atlas, glyph_index * 256u + size, &rect, &data))
+			if (!texture_atlas_get(font->atlas, key, &rect, &data))
 				continue;
 		}
 
