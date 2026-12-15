@@ -62,6 +62,8 @@ private:
   std::map<std::string,ImageTexture> images_;
   void clearImages();
   vita2d_pgf* font_=nullptr;
+  vita2d_font* uiFont_=nullptr;
+  unsigned uiSize(float scale) const;
   vita2d_font* readingFont_=nullptr;
   int fontFamily_=0;
   int rawWidth(const std::string& text,float scale) const;

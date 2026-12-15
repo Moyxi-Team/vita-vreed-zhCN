@@ -68,6 +68,16 @@ if(VITAREADER_HOST_TESTS)
   endforeach()
   add_executable(reading_preview tools/preview_reading.cpp src/reader/layout.cpp src/reader/settings.cpp src/rendering/page_style.cpp)
   target_include_directories(reading_preview PRIVATE src)
+  foreach(i18n_target IN ITEMS pdf_touch_test media_test language_test library_settings_test orientation_test
+      pdf_date_test layout_test session_test interaction_test reading_preview)
+    target_sources(${i18n_target} PRIVATE src/i18n/zh_texts.cpp)
+  endforeach()
+  if(VITAREADER_EPUB_TESTS)
+    target_sources(epub_test PRIVATE src/i18n/zh_texts.cpp)
+    if(VREED_PDF_TESTS)
+      target_sources(pdf_test PRIVATE src/i18n/zh_texts.cpp)
+    endif()
+  endif()
   return()
 endif()
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
@@ -84,7 +94,7 @@ add_executable(VitaReader src/main.cpp src/app/app.cpp src/platform/vita.cpp
   src/rendering/renderer.cpp src/storage/library.cpp src/storage/position.cpp
   src/epub/epub.cpp src/reader/layout.cpp src/reader/session.cpp src/reader/settings.cpp src/rendering/page_style.cpp)
 target_sources(VitaReader PRIVATE src/reader/transition.cpp src/reader/turn_transaction.cpp src/rendering/curl.cpp
-  src/input/touch.cpp src/storage/settings.cpp src/audio/events.cpp src/platform/vita_audio.cpp)
+  src/input/touch.cpp src/storage/settings.cpp src/audio/events.cpp src/platform/vita_audio.cpp src/i18n/zh_texts.cpp)
 target_include_directories(VitaReader PRIVATE src)
 target_sources(VitaReader PRIVATE third_party/libvita2d-font/vita2d_font.c third_party/libvita2d-font/texture_atlas.c)
 target_include_directories(VitaReader PRIVATE third_party/libvita2d-font "$ENV{VITASDK}/arm-vita-eabi/include/freetype2")
@@ -124,5 +134,7 @@ vita_create_vpk(${VITAREADER_NAME}.vpk ${VITAREADER_TITLE_ID} eboot.bin
   FILE assets/fonts/DejaVuSerif.ttf assets/fonts/DejaVuSerif.ttf
   FILE assets/fonts/DejaVuSans.ttf assets/fonts/DejaVuSans.ttf
   FILE assets/fonts/DejaVuSansMono.ttf assets/fonts/DejaVuSansMono.ttf
+  FILE assets/fonts/NotoSansSC-Regular.otf assets/fonts/NotoSansSC-Regular.otf
+  FILE assets/fonts/LICENSE-NotoSansSC.txt assets/fonts/LICENSE-NotoSansSC.txt
   FILE assets/fonts/LICENSE assets/fonts/LICENSE
   FILE assets/audio/library-stereo.pcm assets/audio/library-stereo.pcm)

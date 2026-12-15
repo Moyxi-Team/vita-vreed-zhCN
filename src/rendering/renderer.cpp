@@ -23,6 +23,7 @@ Renderer::Renderer() {
   std::memcpy(landscapeProjection_,_vita2d_ortho_matrix,sizeof(landscapeProjection_));
   font_=vita2d_load_default_pgf();
   if(!font_) { vita2d_fini(); sceSysmoduleUnloadModule(SCE_SYSMODULE_PGF); throw std::runtime_error(tr("System font unavailable","Police système indisponible")); }
+  uiFont_=vita2d_load_font_file("app0:/assets/fonts/NotoSansSC-Regular.otf");
   logo_=vita2d_load_PNG_file("app0:/assets/branding/library-logo.png");
   if(logo_) { logo_->gxm_rtgt=nullptr; logo_->depth_UID=0; vita2d_texture_set_filters(logo_,SCE_GXM_TEXTURE_FILTER_LINEAR,SCE_GXM_TEXTURE_FILTER_LINEAR); }
   mascots_=vita2d_load_PNG_file("app0:/assets/branding/mascot-poses.png");
@@ -34,6 +35,7 @@ Renderer::~Renderer() {
   if(logo_)vita2d_free_texture(logo_);
   if(mascots_)vita2d_free_texture(mascots_);
   if(readingFont_)vita2d_free_font(readingFont_);
+  if(uiFont_)vita2d_free_font(uiFont_);
   if(source_)vita2d_free_texture(source_);
   if(destination_)vita2d_free_texture(destination_);
   vita2d_free_pgf(font_); vita2d_fini(); sceSysmoduleUnloadModule(SCE_SYSMODULE_PGF);
@@ -49,11 +51,18 @@ void Renderer::selectFont(int family) {
   if(readingFont_)vita2d_free_font(readingFont_);
   readingFont_=next; fontFamily_=family;
 }
+unsigned Renderer::uiSize(float scale) const {
+  return unsigned(std::max(1,int(23*scale)));
+}
 int Renderer::rawWidth(const std::string& s,float scale) const {
-  return readingFont_?vita2d_font_text_width(readingFont_,unsigned(std::max(1,int(24*scale))),s.c_str()):vita2d_pgf_text_width(font_,scale,s.c_str());
+  if(readingFont_)return vita2d_font_text_width(readingFont_,unsigned(std::max(1,int(24*scale))),s.c_str());
+  if(uiFont_)return vita2d_font_text_width(uiFont_,uiSize(scale),s.c_str());
+  return vita2d_pgf_text_width(font_,scale,s.c_str());
 }
 int Renderer::fontHeight(float scale) const {
-  return readingFont_?vita2d_font_text_height(readingFont_,unsigned(std::max(1,int(24*scale))),"Agéœ"):vita2d_pgf_text_height(font_,scale,"Agéœ");
+  if(readingFont_)return vita2d_font_text_height(readingFont_,unsigned(std::max(1,int(24*scale))),"Agéœ");
+  if(uiFont_)return vita2d_font_text_height(uiFont_,uiSize(scale),"Agéœ中");
+  return vita2d_pgf_text_height(font_,scale,"Agéœ");
 }
 void Renderer::clearImages() {
   for(auto& pair:images_)if(pair.second.texture)vita2d_free_texture(pair.second.texture);
@@ -123,6 +132,7 @@ int Renderer::measure(const std::string& s,float scale) const {
 void Renderer::text(int x,int y,const std::string& s,float scale,unsigned color) {
   textAdvance(s,scale,[&](const std::string& piece,float size){return rawWidth(piece,size);},[&](int offset,const std::string& piece){
     if(readingFont_)vita2d_font_draw_text(readingFont_,x+offset,y,color,unsigned(std::max(1,int(24*scale))),piece.c_str());
+    else if(uiFont_)vita2d_font_draw_text(uiFont_,x+offset,y,color,uiSize(scale),piece.c_str());
     else vita2d_pgf_draw_text(font_,x+offset,y,color,scale,piece.c_str());
   });
 }

@@ -64,7 +64,7 @@ void App::libraryOptionsInput(const Input& input) {
       catch(const std::exception& e) { browseDirectory(""); error_=e.what(); }
     }
     else if(selected==3) {
-      const auto next=uiLanguage==Language::English?Language::French:Language::English;
+      const auto next=uiLanguage==Language::English?Language::Chinese:uiLanguage==Language::Chinese?Language::French:Language::English;
       if(!saveLanguage(config::languageSettings,next))throw std::runtime_error(std::string(tr("Language: ","Langue : "))+storageFailure);
       uiLanguage=next; error_.clear();
     }
@@ -312,7 +312,7 @@ void App::run() {
       renderer_.library(books_,selected_,renderNow);
       if(libraryOptions_) {
         if(directoryBrowser_)renderer_.menuPanel(musicBrowser_?tr("Choose music (WAV)","Choisir une musique (WAV)"):tr("Choose books folder","Choisir le dossier des livres"),browseDirectory_.empty()?tr("Vita storage","Stockages de la Vita"):browseDirectory_,directoryChoices_,directoryOption_);
-        else renderer_.menuPanel(tr("Library options","Options de la bibliothèque"),libraryDirectory_,{tr("Refresh books","Actualiser les livres"),tr("Choose books folder","Choisir le dossier des livres"),tr("Restore default folder","Rétablir le dossier par défaut"),std::string(tr("Language / Langue: ","Langue / Language : "))+(uiLanguage==Language::English?"English":"Français"),tr("Choose background music (WAV)","Choisir la musique de fond (WAV)")},libraryOption_);
+        else renderer_.menuPanel(tr("Library options","Options de la bibliothèque"),libraryDirectory_,{tr("Refresh books","Actualiser les livres"),tr("Choose books folder","Choisir le dossier des livres"),tr("Restore default folder","Rétablir le dossier par défaut"),std::string(tr("Language / Langue: ","Langue / Language : "))+languageCode(uiLanguage),tr("Choose background music (WAV)","Choisir la musique de fond (WAV)")},libraryOption_);
       }
     }
     else if(state_==State::Opening)renderer_.opening(float((renderNow-openingStarted_)/650),selected_);
