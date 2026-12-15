@@ -1,5 +1,31 @@
 # 汉化变更记录
 
+## 00.14-zhCN.2
+
+基线：上游 `ocelot-oss/Vreed` 00.14（TITLE ID `VITARD001`）。本版只修复渲染与排序缺陷，界面文案与汉化范围不变。
+
+### 修复
+
+- **界面按钮 / 选项缺字**：
+  - 字形图集固定 1024×1024，写满后 `atlas_add_glyph()` 插入失败只 `continue`，不扩容不重建，导致浏览书库后新增字形被静默丢弃。现默认 2048×2048（分配失败回退 1024×1024），插入失败时清空图集重建并重试一次。
+  - `vita2d_font_draw_text` 等绘制路径补充 `font->atlas` / `texture` 空指针保护，避免字体资源异常时崩溃或整屏无字。
+  - 内嵌字体由 7621 字子集替换为完整 Noto Sans SC（20976 汉字，覆盖 CJK 统一汉字基本区与扩展 A 常用字）。
+  - 界面中的 `✕`（U+2715）无字形，统一替换为 `×`（U+00D7）。
+- **目录 / 书库排序错乱**：列表比较从 `std::string` 字典序改为自然排序（`asciiDigit` / `asciiFold` / `compareNatural` / `titleLess` / `nameLess`），数字段按数值比较、英文字母忽略大小写、其余按 UTF-8 码位比较。`第2期` 现在正确排在 `第10期` 之前；选择书籍目录后的列表与书库书架同时生效。
+
+### 修改文件
+
+- `assets/fonts/NotoSansSC-Regular.otf`（1574876 → 8331336 字节，子集 → 完整字体）
+- `src/i18n/zh_texts.cpp`（3 处 `✕` → `×`）
+- `src/storage/library.cpp`（新增自然排序并接入书架与目录列表）
+- `third_party/libvita2d-font/texture_atlas.c`、`texture_atlas.h`（新增 `texture_atlas_clear()`、图集尺寸调整）
+- `third_party/libvita2d-font/vita2d_font.c`（绘制空指针保护）
+
+### 兼容性
+
+- TITLE ID、数据目录 `ux0:/data/VitaReader/` 均不变，可直接覆盖安装 zhCN.1，书籍、设置、阅读进度保留。
+- 显存紧张时图集自动回退 1024×1024，最坏情况与旧版行为一致（不再出现整段缺字，仅在极端场景回退）。
+
 ## 00.14-zhCN.1
 
 基线：上游 `ocelot-oss/Vreed` 00.14（TITLE ID `VITARD001`）。
