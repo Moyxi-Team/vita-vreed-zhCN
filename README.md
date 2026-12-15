@@ -35,7 +35,8 @@ Vreed 是运行在已破解 **PS Vita** 上的原生 EPUB / PDF 阅读器：书�
 
 与上游一致，直接复用官方 CI：
 
-- 推送到 `main` 触发 `.github/workflows/build-vita.yml`：先在 `ubuntu-24.04` 跑 11 套可移植测试，再在 `vitasdk/vitasdk:2026.08-20260815` 容器内构建 MuPDF 与本体重打包，产物为 `Vreed.vpk` 与完整源码归档。
+- 工作流 `.github/workflows/build-vita.yml`：先在 `ubuntu-24.04` 跑 11 套可移植测试，再在 `vitasdk/vitasdk:2026.08-20260815` 容器内构建 MuPDF 并重打包，产物为 `Vreed.vpk` 与完整源码归档。
+- **注意**：本仓库作为 fork 存在，GitHub 不会因 push 自动触发工作流，需在 Actions 页面手动 `Run workflow`，或执行 `gh workflow run "Build Vreed" -R Moyxi-Team/vita-vreed-zhCN --ref main`。
 - 本地构建步骤见 [docs/BUILD.md](docs/BUILD.md)，需 export `VITASDK`。
 
 ## 汉化改动清单
