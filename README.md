@@ -26,7 +26,7 @@ Vreed 是运行在已破解 **PS Vita** 上的原生 EPUB / PDF 阅读器：书�
 
 ## 下载与安装
 
-1. 在 [Releases](../../releases) 下载 `Vreed_00.14（PDF阅读器_简体中文_LiveArea美化）.vpk`。
+1. 在 [Releases](../../releases/tag/zhCN-00.14.1) 下载 `Vreed_00.14_zhCN.1.vpk`（同页附带 `.sha256` 与完整源码归档）。
 2. 用 VitaShell 安装 VPK；TITLE ID 与原版一致，可覆盖安装，书籍、设置、阅读进度全部保留。
 3. 首次启动会在 `ux0:/data/VitaReader/books/` 建立书籍目录，把 `.epub` / `.pdf` 放入后按 **△ → 刷新书籍**。
 4. 切换语言：书架按 **△ → 界面语言：中文**。
