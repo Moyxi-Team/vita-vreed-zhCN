@@ -312,7 +312,7 @@ void Renderer::library(const std::vector<Book>& books,std::size_t selected,doubl
     text(x+10,bottom-9,books[i].position.resumePinned?tr("Marked","Signet"):books[i].format==Book::Format::Pdf?"PDF":"EPUB",0.65f,RGBA8(242,224,186,255));
   }
   text(42,494,fit(tr("Folder: ","Dossier : ")+libraryDirectory_,875,0.6f),0.6f,RGBA8(105,91,74,255));
-  text(42,524,tr("X Open · Tap to select · Triangle Options","X Ouvrir · Toucher pour sélectionner · Triangle Options"),0.8f,RGBA8(105,91,74,255));
+  text(42,524,tr("O Open · Tap to select · Triangle Options","O Ouvrir · Toucher pour sélectionner · Triangle Options"),0.8f,RGBA8(105,91,74,255));
 }
 void Renderer::menuPanel(const std::string& title,const std::string& subtitle,const std::vector<std::string>& choices,int selected) {
   const auto ink=RGBA8(54,44,36,255),muted=RGBA8(105,91,74,255);
@@ -325,7 +325,7 @@ void Renderer::menuPanel(const std::string& title,const std::string& subtitle,co
     if(i==selected)vita2d_draw_rectangle(96,y,768,30,RGBA8(228,211,177,255));
     text(110,y+22,fit(choices[i],730,0.85f),0.85f,ink);
   }
-  text(104,454,tr("X Select · O Back · Triangle Close · L/R Browse","X Choisir · O Retour · Triangle Fermer · L/R Parcourir"),0.75f,muted);
+  text(104,454,tr("O Select · X Back · Triangle Close · L/R Browse","O Choisir · X Retour · Triangle Fermer · L/R Parcourir"),0.75f,muted);
   text(104,477,std::to_string(selected+1)+" / "+std::to_string(choices.size()),0.65f,muted);
 }
 void Renderer::drawPage(const Page& page,int index,Position position,std::size_t count,std::size_t chapters) {
@@ -562,7 +562,7 @@ void Renderer::settings(const ReadingSettings& settings,int selected) {
     text(x+w-25-measure(value,0.85f),line+20,value,0.85f,dim);
   }
   text(x+24,y+454,presentation_.spreadLimited?tr("One page for readability","Une page pour rester lisible"):tr("Left / right: change","Gauche / droite : modifier"),0.75f,dim);
-  text(x+24,y+480,tr("O or Triangle: close","O ou Triangle : fermer"),0.75f,dim);
+  text(x+24,y+480,tr("X or Triangle: close","X ou Triangle : fermer"),0.75f,dim);
 }
 void Renderer::pageChooser(std::size_t page,std::size_t count) {
   const auto fg=presentation_.theme.text; const auto track=pageChooserTrack(presentation_);
@@ -574,7 +574,7 @@ void Renderer::pageChooser(std::size_t page,std::size_t count) {
   const float thumb=track.x+(count>1?float(track.width)*page/(count-1):0);
   vita2d_draw_fill_circle(thumb,track.y+2,9,presentation_.theme.accent);
   text(x+30,y+178,tr("Left / right: 1 · Up / down: 10","Gauche / droite : 1 · Haut / bas : 10"),0.7f,fg);
-  text(x+30,y+208,tr("Tap the bar · X Confirm · O Cancel","Toucher la barre · X Valider · O Annuler"),0.7f,fg);
+  text(x+30,y+208,tr("Tap the bar · O Confirm · X Cancel","Toucher la barre · O Valider · X Annuler"),0.7f,fg);
 }
 void Renderer::message(const std::string& s) {
   const bool oled=reading_&&presentation_.theme.background==RGBA8(0,0,0,255);
