@@ -1,7 +1,9 @@
 #include "reader/turn_transaction.hpp"
 namespace vr {
 bool ReaderTurn::prepare(Session& current,int direction,const Measure& measure,int pages) {
-  if(motion_.active()||candidate_)return false;
+  if(motion_.active())return false;
+  // A candidate left behind by an interrupted turn would block every later turn.
+  candidate_.reset(); current_=nullptr; direction_=0;
   auto candidate=std::make_unique<Session>(current);
   if(!candidate->turn(direction,measure,pages))return false;
   candidate_=std::move(candidate); current_=&current; direction_=direction; return true;

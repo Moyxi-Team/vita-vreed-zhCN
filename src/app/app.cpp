@@ -142,10 +142,19 @@ void App::requestTurn(int direction,const Measure& measure,const TouchPoint* tou
       kind=TransitionKind::None; error_=tr("Animation unavailable: instant page turn","Animation indisponible : changement instantané");
     } else error_.clear();
     turnStarted_=platform_.nowMs();
+    // Capturing both surfaces happens inside this frame; the cost of that work must
+    // not be mistaken for a stalled frame, otherwise the fresh animation is ended
+    // by the stall guard on the very next iteration.
+    lastFrame_=turnStarted_;
+    bool started=false;
     if(touch) {
       const auto page=presentation_.paper[direction>0?presentation_.pageCount-1:0];
-      turn_.beginDrag(kind,turnStarted_,touch->x,touch->y,float(page.width),float(page.y),float(page.height));
-    } else turn_.start(kind,turnStarted_);
+      started=turn_.beginDrag(kind,turnStarted_,touch->x,touch->y,float(page.width),float(page.y),float(page.height));
+    } else started=turn_.start(kind,turnStarted_);
+    if(!started) {
+      turn_.abort(); candidateSecond_={};
+      feedback_.trigger(direction,platform_.nowMs());
+    }
   } catch(...) { turn_.abort(); candidateSecond_={}; throw; }
 }
 void App::checkpoint() {
@@ -176,7 +185,11 @@ void App::run() {
     if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump||input.bookmark) { pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); }
     if(lastFrame_>0) {
       const auto delta=input.nowMs-lastFrame_; frameStats_.frame(delta);
-      if(delta>interaction::pauseGapMs)finishTurn(input.nowMs);
+      // A slow frame (page rasterised, image decoded, surfaces captured) used to snap
+      // the running turn to its end state, which showed up as a missing animation.
+      // Only a genuine pause may end the turn; a merely slow frame re-bases the clock.
+      if(delta>interaction::resumeGapMs)finishTurn(input.nowMs);
+      else if(delta>interaction::pauseGapMs)turn_.rebase(input.nowMs);
     }
     lastFrame_=input.nowMs;
     try {

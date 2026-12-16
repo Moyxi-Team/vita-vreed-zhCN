@@ -11,6 +11,7 @@ public:
   bool beginDrag(TransitionKind kind,double nowMs,float x,float y,float width,float top,float height);
   TurnEvents tick(double nowMs);
   TurnEvents finish();
+  void rebase(double nowMs) { motion_.rebase(nowMs); }
   void abort();
   PageTransition& motion() { return motion_; }
   const PageTransition& motion() const { return motion_; }

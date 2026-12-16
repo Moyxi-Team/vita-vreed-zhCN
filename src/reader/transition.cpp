@@ -15,6 +15,7 @@ bool PageTransition::start(int direction,TransitionKind kind,double nowMs) {
   if(active()||(direction!=1&&direction!=-1))return false;
   state_=TurnState::Completing; kind_=kind; direction_=direction; progress_=from_=0; target_=1;
   started_=nowMs; sounded_=false; corner_=0.5f;
+  lastSample_=clock_=nowMs;
   duration_=turnDuration(kind);
   return true;
 }
@@ -31,10 +32,11 @@ void PageTransition::drag(float x,double nowMs) {
     velocity_=0.45f*velocity_+0.55f*speed;
   }
   progress_=std::clamp((startX_-x)*direction_/width_,0.0f,1.0f);
-  lastX_=x; lastSample_=nowMs;
+  lastX_=x; lastSample_=clock_=nowMs;
 }
 void PageTransition::settle(bool accept,double nowMs) {
   from_=progress_; target_=accept?1:0; state_=accept?TurnState::Completing:TurnState::Cancelling; started_=nowMs;
+  clock_=lastSample_=nowMs;
   const float total=turnDuration(kind_);
   duration_=kind_==TransitionKind::None?0:std::max(interaction::settleMinMs,total*std::abs(target_-from_));
 }
@@ -46,12 +48,27 @@ void PageTransition::release(double nowMs) {
 void PageTransition::cancel(double nowMs) { if(active())settle(false,nowMs); }
 TurnEvents PageTransition::tick(double nowMs) {
   TurnEvents event; event.direction=direction_;
-  if(state_==TurnState::Idle||state_==TurnState::Dragging)return event;
+  clock_=nowMs;
+  if(state_==TurnState::Idle)return event;
+  if(state_==TurnState::Dragging) {
+    // A touch-up that never arrives must not leave the page frozen half turned,
+    // and a stuck drag must not block every following turn.
+    if(nowMs-lastSample_<interaction::dragStallMs)return event;
+    settle(progress_>=0.5f,nowMs);
+  }
   const float t=duration_<=0?1:std::clamp(float((nowMs-started_)/duration_),0.0f,1.0f);
   progress_=from_+(target_-from_)*smoothStep(t);
   if(state_==TurnState::Completing&&!sounded_&&progress_>=interaction::soundProgress) { event.sound=true; sounded_=true; }
   if(t>=1) { event.commit=state_==TurnState::Completing; event.cancel=!event.commit; state_=TurnState::Idle; }
   return event;
+}
+void PageTransition::rebase(double nowMs) {
+  // Keep the time already played and push the start time forward, so a slow frame
+  // does not snap the running animation to its end state.
+  if(!active()) { clock_=nowMs; return; }
+  const double played=std::max(0.0,clock_-started_);
+  started_=nowMs-played; clock_=nowMs;
+  if(state_==TurnState::Dragging)lastSample_=nowMs;
 }
 TurnEvents PageTransition::finish() {
   TurnEvents event; event.direction=direction_;

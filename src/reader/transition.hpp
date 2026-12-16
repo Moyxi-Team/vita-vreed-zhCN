@@ -7,7 +7,7 @@ namespace interaction {
 constexpr float curlMs=360,slideMs=160,flipMs=380,settleMinMs=90;
 constexpr float releaseThreshold=0.22f,flickPagesPerSecond=0.45f,minFlickProgress=0.06f;
 constexpr float velocityFreshMs=80,soundProgress=0.52f,edgeZone=48;
-constexpr float ribbonMs=220,boundaryMs=160,pauseGapMs=250;
+constexpr float ribbonMs=220,boundaryMs=160,pauseGapMs=250,resumeGapMs=1500,dragStallMs=1200;
 constexpr int curlSegments=16,shadowBands=8;
 }
 float smoothStep(float value);
@@ -20,6 +20,9 @@ public:
   void release(double nowMs);
   void cancel(double nowMs);
   TurnEvents tick(double nowMs);
+  // A stalled frame must not swallow the animation: shifting the clock keeps the
+  // current progress and the remaining duration intact.
+  void rebase(double nowMs);
   // Interrupt: complete an automatic/accepted turn, cancel an unaccepted drag.
   TurnEvents finish();
   TurnState state() const { return state_; }
@@ -33,7 +36,7 @@ private:
   TransitionKind kind_=TransitionKind::None;
   int direction_=0;
   float progress_=0,from_=0,target_=1,width_=1,startX_=0,lastX_=0,velocity_=0,corner_=0.5f;
-  double started_=0,duration_=0,lastSample_=0;
+  double started_=0,duration_=0,lastSample_=0,clock_=0;
   bool sounded_=false;
   void settle(bool accept,double nowMs);
 };

@@ -182,5 +182,30 @@ int main(int argc,char** argv) {
     assert(turn.prepare(session,1,measure,1)); assert(turn.start(TransitionKind::Curl,2000+i*20)); assert(turn.finish().commit);
   }
   assert(session.position.chapter==2&&session.position.page==0&&!turn.prepare(session,1,measure,1));
+  {
+    // A stalled frame must re-base the clock instead of snapping to the end state.
+    PageTransition stalled;
+    assert(stalled.start(1,TransitionKind::Flip,0));
+    stalled.tick(120);
+    const float midway=stalled.progress(); assert(midway>0.0f&&midway<1.0f);
+    stalled.rebase(900);                                   // 780 ms hiccup
+    assert(!stalled.tick(900).commit);                      // kept, not finished
+    assert(std::fabs(stalled.progress()-midway)<0.001f);
+    assert(stalled.tick(1160).commit);                     // remaining flipMs still plays
+    assert(std::fabs(stalled.progress()-1.0f)<0.001f);
+  }
+  {
+    // A lost touch-up must settle the drag instead of freezing and blocking turns.
+    PageTransition stuck;
+    assert(stuck.beginDrag(1,TransitionKind::Flip,0,800,200,800,20,500));
+    stuck.drag(300,50);                                     // progress 0.625
+    assert(stuck.state()==TurnState::Dragging);
+    const double stallAt=50+interaction::dragStallMs;
+    assert(!stuck.tick(stallAt-1.0).commit);
+    assert(!stuck.tick(stallAt+1.0).commit);
+    assert(stuck.state()==TurnState::Completing);
+    assert(stuck.tick(stallAt+400).commit);
+  }
+
   std::cout<<"interaction: completion/cancel/flick, touch ownership, mirrored curl math, ribbon reversal, persisted settings, audio queue and transactional rapid/spread navigation OK\n";
 }
