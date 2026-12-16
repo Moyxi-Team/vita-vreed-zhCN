@@ -137,7 +137,7 @@ void App::requestTurn(int direction,const Measure& measure,const TouchPoint* tou
     candidateSecond_={};
     if(presentation_.pageCount==2)candidateSecond_=turn_.candidate()->secondPage(measure);
     renderer_.prepareImages({&session_.page(),second_.page.get(),&turn_.candidate()->page(),candidateSecond_.page.get()});
-    auto kind=books_[selected_].format==Book::Format::Pdf?TransitionKind::None:animationFor(settings_);
+    auto kind=animationFor(settings_);
     if(kind!=TransitionKind::None&&!renderer_.captureTurn(books_[selected_],session_,second_,*turn_.candidate(),candidateSecond_)) {
       kind=TransitionKind::None; error_=tr("Animation unavailable: instant page turn","Animation indisponible : changement instantané");
     } else error_.clear();

@@ -206,6 +206,46 @@ void Renderer::drawScene(vita2d_texture* texture,float offset,unsigned color) {
     vita2d_draw_texture_tint_scale_rotate_hotspot(texture,544+offset,0,1,1,1.5707963268f,0,0,color);
   else vita2d_draw_texture_tint(texture,offset,0,color);
 }
+// Draws the 960x544 scene squeezed along the screen's horizontal axis and centred,
+// which is what the book-flip animation needs on every orientation.
+void Renderer::drawSceneFolded(vita2d_texture* texture,float scaleX,unsigned color) {
+  const float s=std::clamp(scaleX,0.0f,1.0f);
+  if(presentation_.orientation==Orientation::VerticalRight)
+    vita2d_draw_texture_tint_scale_rotate_hotspot(texture,0,960-(960-960*s)/2,s,1,-1.5707963268f,0,0,color);
+  else if(presentation_.orientation==Orientation::VerticalLeft)
+    vita2d_draw_texture_tint_scale_rotate_hotspot(texture,544,(960-960*s)/2,s,1,1.5707963268f,0,0,color);
+  else vita2d_draw_texture_tint_scale_rotate_hotspot(texture,(960-960*s)/2,0,s,1,0,0,0,color);
+}
+void Renderer::drawFlip(float progress,int direction) {
+  (void)direction;
+  if(!source_||!destination_)return;
+  // The outgoing sheet folds towards the fold line during the first half of the turn,
+  // then the incoming sheet unfolds from it, so a sheet always faces the reader.
+  const float p=std::clamp(progress,0.0f,1.0f);
+  const float half=p<0.5f?p:1-p;
+  const float folded=std::sqrt(std::max(0.0f,1.0f-4*half*half));
+  const bool outgoing=p<0.5f;
+  vita2d_draw_rectangle(0,0,960,544,presentation_.theme.background);
+  const int shade=std::max(140,255-int(52*(outgoing?half*2:(1-half*2))));
+  drawSceneFolded(outgoing?source_:destination_,std::max(0.02f,folded),RGBA8(shade,shade,shade,255));
+  // Soft fold shading hugging both edges of the narrowed sheet.
+  const float extent=480.0f*std::max(0.02f,folded);
+  const float strength=(1-half*2)*170;
+  const bool horizontal=presentation_.orientation==Orientation::Horizontal;
+  for(int i=0;i<3;++i) {
+    const int alpha=int(strength*(1-0.3f*float(i)));
+    if(alpha<=0)continue;
+    const float spread=float(i)*3.0f;
+    const unsigned ink=RGBA8(12,9,6,alpha);
+    if(horizontal) {
+      vita2d_draw_rectangle(480-extent-spread,0,3,544,ink);
+      vita2d_draw_rectangle(480+extent+spread,0,3,544,ink);
+    } else {
+      vita2d_draw_rectangle(0,480-extent-spread,544,3,ink);
+      vita2d_draw_rectangle(0,480+extent+spread,544,3,ink);
+    }
+  }
+}
 void Renderer::clip(const Rect& area) {
   // vita2d's stencil reset is fixed at 960x544. Clear the entire logical
   // viewport first so portrait clipping cannot retain stale lower-page pixels.
@@ -361,7 +401,7 @@ void Renderer::reader(const Book& book,const Page& page,Position p,std::size_t c
   drawPage(page,0,p,count,chapters);
   if(presentation_.pageCount==2&&second.page)drawPage(*second.page,1,second.position,second.count,chapters);
   drawRibbon(ribbon);
-  if(book.format==Book::Format::Pdf) {
+  if(book.format==Book::Format::Pdf&&!capturing_) {
     const int w=std::min(480,presentation_.width-16),left=(presentation_.width-w)/2,y=presentation_.height-44;
     const char* labels[]={tr("Prev","Préc."),"-",tr("Fit","Page"),"+",tr("Next","Suiv.")};
     for(int i=0;i<5;++i) {
@@ -457,7 +497,9 @@ void Renderer::capture(vita2d_texture* target,const Book& book,Session& session,
   vita2d_set_clear_color(presentation_.theme.background);
   projection(presentation_.orientation);
   vita2d_start_drawing_advanced(target,0); vita2d_clear_screen();
+  capturing_=true;
   reader(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second,-1);
+  capturing_=false;
   vita2d_end_drawing(); vita2d_wait_rendering_done();
 }
 bool Renderer::captureTurn(const Book& book,Session& current,const Session::VisiblePage& currentSecond,Session& next,const Session::VisiblePage& nextSecond) {
@@ -475,7 +517,7 @@ void Renderer::transition(const PageTransition& motion) {
     drawScene(source_,-direction*progress*presentation_.width);
     drawScene(destination_,direction*(1-progress)*presentation_.width); return;
   }
-  if(motion.kind()!=TransitionKind::Curl) { drawScene(source_); return; }
+  if(motion.kind()!=TransitionKind::Curl) { drawFlip(progress,direction); return; }
   const float p=motion.state()==TurnState::Dragging?std::max(0.012f,progress):progress;
   drawScene(destination_);
   if(presentation_.pageCount==2&&p<0.5f) {

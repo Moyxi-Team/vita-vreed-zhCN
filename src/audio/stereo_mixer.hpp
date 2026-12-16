@@ -11,7 +11,7 @@ public:
   void mix(std::int16_t* output,const std::int16_t* music,std::size_t samples,
            const std::int16_t* effects,std::size_t frames,bool playing,bool enabled,int volume) {
     const int target=playing&&enabled?fadeFrames:0;
-    volume=std::clamp(volume,0,3);
+    volume=std::clamp(volume,0,4);
     for(std::size_t i=0;i<frames;++i) {
       if(level_<target)++level_; else if(level_>target)--level_;
       for(std::size_t channel=0;channel<2;++channel) {

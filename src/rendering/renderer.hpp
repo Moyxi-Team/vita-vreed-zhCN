@@ -56,6 +56,8 @@ private:
   std::string libraryDirectory_="ux0:/data/VitaReader/books";
   void projection(Orientation orientation);
   void drawScene(vita2d_texture* texture,float offset=0,unsigned color=0xffffffff);
+  void drawSceneFolded(vita2d_texture* texture,float scaleX,unsigned color=0xffffffff);
+  void drawFlip(float progress,int direction);
   void clip(const Rect& area);
   PdfViewport pdfView_;
   struct ImageTexture { vita2d_texture* texture=nullptr; std::size_t bytes=0; };
@@ -73,6 +75,7 @@ private:
   double libraryTime_=0;
   Presentation presentation_{};
   bool reading_=false;
+  bool capturing_=false;
   std::vector<PaintRect> paper_,ribbon_;
   vita2d_texture* source_=nullptr;
   vita2d_texture* destination_=nullptr;

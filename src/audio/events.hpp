@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 namespace vr {
 enum class AudioEvent { PageForward, PageBackward, BookmarkInsert, BookmarkRemove, StartupMusic, StopMusic };
 // UI producer, audio-thread consumer. Bounded, no allocation or locking on the UI path.
@@ -25,6 +26,7 @@ private:
   static constexpr int maxSamples=8640;
   std::array<std::array<std::int16_t,maxSamples>,4> samples_{};
   std::array<int,4> lengths_{6720,6720,8640,2400};
+  std::vector<std::int16_t> pageTurn_; // packaged page-turn recording, empty if unavailable
   int event_=0,cursor_=0,length_=0;
 };
 }

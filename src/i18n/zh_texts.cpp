@@ -70,6 +70,7 @@ const std::unordered_map<std::string,std::string>& chineseTexts() {
     {"One page","单页"},
     {"Two pages","双页"},
     {"Page curl","卷页"},
+    {"Book flip","书页翻动"},
     {"Slide","滑动"},
     {"None","无"},
     {"On","开"},

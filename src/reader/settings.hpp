@@ -16,7 +16,7 @@ struct ReadingSettings {
   Orientation orientation=Orientation::Horizontal;
   std::array<TransitionKind,3> animation{TransitionKind::Curl,TransitionKind::Slide,TransitionKind::Slide};
   bool pageSound=true;
-  int soundVolume=1; // 0..3: quiet levels 0%, 25%, 50%, 75% of the already subdued placeholder.
+  int soundVolume=1; // 0..4: 0%, 25%, 50%, 75%, 100%.
 };
 struct Rect { int x=0,y=0,width=0,height=0; };
 struct ReadingTheme {

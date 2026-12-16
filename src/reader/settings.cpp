@@ -62,10 +62,10 @@ bool adjustSetting(ReadingSettings& s,int row,int direction) {
     case 4:s.margins=cycle(s.margins,direction,4);break;
     case 5: {
       auto& kind=s.animation[static_cast<int>(s.mode)];
-      kind=static_cast<TransitionKind>(cycle(static_cast<int>(kind),direction,s.mode==ReadingMode::Book?3:2));break;
+      kind=static_cast<TransitionKind>(cycle(static_cast<int>(kind),direction,4));break;
     }
     case 6:s.pageSound=!s.pageSound;break;
-    case 7:s.soundVolume=cycle(s.soundVolume,direction,4);break;
+    case 7:s.soundVolume=cycle(s.soundVolume,direction,5);break;
     case 8:s.fontFamily=cycle(s.fontFamily,direction,4);break;
     case 9:s.bookmarkScreenshot=!s.bookmarkScreenshot;break;
     case 10:s.orientation=static_cast<Orientation>(cycle(static_cast<int>(s.orientation),direction,3));break;
@@ -81,7 +81,7 @@ std::string settingValue(const ReadingSettings& s,int row) {
     case 0:return modeName(s.mode);
     case 1:if(s.orientation!=Orientation::Horizontal)return tr("Portrait: one page","Vertical : une page"); return s.mode!=ReadingMode::Book?tr("BOOK only","BOOK uniquement"):s.bookLayout==BookLayout::Single?tr("One page","Une page"):tr("Two pages","Deux pages");
     case 2:return sizes[s.fontSize]; case 3:return spacing[s.lineSpacing]; case 4:return margins[s.margins];
-    case 5:switch(animationFor(s)) { case TransitionKind::Curl:return tr("Page curl","Page Curl"); case TransitionKind::Slide:return tr("Slide","Slide"); case TransitionKind::None:return tr("None","Aucune"); } break;
+    case 5:switch(s.animation[static_cast<int>(s.mode)]) { case TransitionKind::Curl:return tr("Page curl","Page Curl"); case TransitionKind::Flip:return tr("Book flip","Tourne-page"); case TransitionKind::Slide:return tr("Slide","Slide"); case TransitionKind::None:return tr("None","Aucune"); } break;
     case 6:return s.pageSound?tr("On","Activé"):tr("Off","Désactivé");
     case 7:return std::to_string(s.soundVolume*25)+" %";
     case 8: { const char* fonts[]={tr("System","Système"),tr("Serif","Serif"),tr("Sans","Sans"),tr("Monospace","Mono")}; return fonts[s.fontFamily]; }
@@ -93,14 +93,14 @@ std::string settingValue(const ReadingSettings& s,int row) {
 }
 TransitionKind animationFor(const ReadingSettings& s) {
   auto kind=s.animation[static_cast<int>(s.mode)];
-  return s.mode!=ReadingMode::Book&&kind==TransitionKind::Curl?TransitionKind::Slide:kind;
+  return kind;
 }
 bool validSettings(const ReadingSettings& s) {
   const auto mode=static_cast<int>(s.mode),layout=static_cast<int>(s.bookLayout);
   if(static_cast<int>(s.orientation)<0||static_cast<int>(s.orientation)>2)return false;
   if(s.fontFamily<0||s.fontFamily>3)return false;
-  if(mode<0||mode>2||layout<0||layout>1||s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>3||s.soundVolume<0||s.soundVolume>3)return false;
-  for(int i=0;i<3;++i)if(static_cast<int>(s.animation[i])<0||static_cast<int>(s.animation[i])>(i==0?2:1))return false;
+  if(mode<0||mode>2||layout<0||layout>1||s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>3||s.soundVolume<0||s.soundVolume>4)return false;
+  for(int i=0;i<3;++i)if(static_cast<int>(s.animation[i])<0||static_cast<int>(s.animation[i])>3)return false;
   return true;
 }
 }

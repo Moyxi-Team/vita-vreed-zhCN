@@ -3,11 +3,19 @@
 #include <cmath>
 namespace vr {
 float smoothStep(float t) { t=std::clamp(t,0.0f,1.0f); return t*t*(3-2*t); }
+static float turnDuration(TransitionKind kind) {
+  switch(kind) {
+    case TransitionKind::Curl:return interaction::curlMs;
+    case TransitionKind::Flip:return interaction::flipMs;
+    case TransitionKind::None:return 0;
+    default:return interaction::slideMs;
+  }
+}
 bool PageTransition::start(int direction,TransitionKind kind,double nowMs) {
   if(active()||(direction!=1&&direction!=-1))return false;
   state_=TurnState::Completing; kind_=kind; direction_=direction; progress_=from_=0; target_=1;
   started_=nowMs; sounded_=false; corner_=0.5f;
-  duration_=kind==TransitionKind::None?0:kind==TransitionKind::Curl?interaction::curlMs:interaction::slideMs;
+  duration_=turnDuration(kind);
   return true;
 }
 bool PageTransition::beginDrag(int direction,TransitionKind kind,double nowMs,float x,float y,float width,float top,float height) {
@@ -27,7 +35,7 @@ void PageTransition::drag(float x,double nowMs) {
 }
 void PageTransition::settle(bool accept,double nowMs) {
   from_=progress_; target_=accept?1:0; state_=accept?TurnState::Completing:TurnState::Cancelling; started_=nowMs;
-  const float total=kind_==TransitionKind::Curl?interaction::curlMs:interaction::slideMs;
+  const float total=turnDuration(kind_);
   duration_=kind_==TransitionKind::None?0:std::max(interaction::settleMinMs,total*std::abs(target_-from_));
 }
 void PageTransition::release(double nowMs) {

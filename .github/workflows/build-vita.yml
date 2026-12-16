@@ -23,7 +23,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake g++ libarchive-dev libexpat1-dev ffmpeg
       - name: Prepare library music
-        run: ffmpeg -nostdin -v error -i assets/audio/library.mp3 -ac 2 -ar 48000 -f s16le assets/audio/library-stereo.pcm
+        run: |
+          ffmpeg -nostdin -v error -i assets/audio/library.mp3 -ac 2 -ar 48000 -f s16le assets/audio/library-stereo.pcm
+          ffmpeg -nostdin -v error -i assets/audio/page-turn.mp3 -ac 1 -ar 48000 -f s16le assets/audio/page-turn.pcm
       - uses: actions/cache@v4
         with:
           path: .deps/mupdf
@@ -31,7 +33,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Library-PCM
-          path: assets/audio/library-stereo.pcm
+          path: |
+            assets/audio/library-stereo.pcm
+            assets/audio/page-turn.pcm
       - name: Configure and build tests
         run: |
           sh tools/build_mupdf.sh host
@@ -92,7 +96,7 @@ jobs:
           retention-days: 14
       - name: Archive corresponding sources
         run: |
-          tar --exclude=.git --exclude=build --exclude=build-host --exclude=.tools --exclude=.deps/mupdf/build --exclude=assets/audio/library-stereo.pcm -czf /tmp/Vreed-Sources.tar.gz .
+          tar --exclude=.git --exclude=build --exclude=build-host --exclude=.tools --exclude=.deps/mupdf/build --exclude=assets/audio/library-stereo.pcm --exclude=assets/audio/page-turn.pcm -czf /tmp/Vreed-Sources.tar.gz .
           mv /tmp/Vreed-Sources.tar.gz build/
       - uses: actions/upload-artifact@v4
         with:

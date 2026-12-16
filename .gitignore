@@ -9,4 +9,5 @@ __pycache__/
 .deps/
 
 /assets/audio/library-stereo.pcm
+/assets/audio/page-turn.pcm
 /assets/fonts/dejavu.tar.bz2

@@ -116,6 +116,15 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/library-stereo.pcm")
     message(FATAL_ERROR "Library music conversion failed")
   endif()
 endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/page-turn.mp3"
+   AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/page-turn.pcm")
+  find_program(FFMPEG_EXECUTABLE ffmpeg REQUIRED)
+  execute_process(COMMAND "${FFMPEG_EXECUTABLE}" -nostdin -v error -i "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/page-turn.mp3"
+    -ac 1 -ar 48000 -f s16le "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/page-turn.pcm" RESULT_VARIABLE turn_result)
+  if(NOT turn_result EQUAL 0)
+    message(FATAL_ERROR "Page turn sound conversion failed")
+  endif()
+endif()
 configure_file(config/identity.hpp.in generated/app/identity.hpp @ONLY)
 target_include_directories(VitaReader PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 vita_create_self(eboot.bin VitaReader UNSAFE)
@@ -137,4 +146,5 @@ vita_create_vpk(${VITAREADER_NAME}.vpk ${VITAREADER_TITLE_ID} eboot.bin
   FILE assets/fonts/NotoSansSC-Regular.otf assets/fonts/NotoSansSC-Regular.otf
   FILE assets/fonts/LICENSE-NotoSansSC.txt assets/fonts/LICENSE-NotoSansSC.txt
   FILE assets/fonts/LICENSE assets/fonts/LICENSE
-  FILE assets/audio/library-stereo.pcm assets/audio/library-stereo.pcm)
+  FILE assets/audio/library-stereo.pcm assets/audio/library-stereo.pcm
+  FILE assets/audio/page-turn.pcm assets/audio/page-turn.pcm)
