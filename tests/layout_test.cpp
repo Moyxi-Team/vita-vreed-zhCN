@@ -35,7 +35,7 @@ int main() {
   assert(resumed+1==reflowed.size()||reflowed[resumed+1].offset>anchor);
   auto height=[](float scale){return int(20*scale);};
   for(auto mode:{ReadingMode::Book,ReadingMode::Clean,ReadingMode::Oled})
-    for(int size=0;size<3;++size)for(int margin=0;margin<3;++margin)for(int spacing=0;spacing<3;++spacing)
+    for(int size=0;size<3;++size)for(int margin=0;margin<4;++margin)for(int spacing=0;spacing<3;++spacing)
       for(auto bookLayout:{BookLayout::Single,BookLayout::Spread}) {
         ReadingSettings settings; settings.mode=mode; settings.fontSize=size; settings.margins=margin;
         settings.lineSpacing=spacing; settings.bookLayout=bookLayout;
@@ -57,5 +57,5 @@ int main() {
   settings.mode=ReadingMode::Book; assert(adjustSetting(settings,1,1)); assert(settings.bookLayout==BookLayout::Spread);
   assert(paginate(Chapter{},l,measure).size()==1);
   bool rejected=false; try { l.width=0; paginate(c,l,measure); } catch(...) { rejected=true; } assert(rejected);
-  std::cout<<"layout: UTF-8, reflow anchors, 162 setting combinations, OLED black, gutters and readability fallback OK\n";
+  std::cout<<"layout: UTF-8, reflow anchors, 216 setting combinations, OLED black, gutters and readability fallback OK\n";
 }

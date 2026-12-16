@@ -42,7 +42,7 @@ Presentation presentation(const ReadingSettings& s,const HeightMeasure& measure,
     for(int i=0;i<p.pageCount;++i) {
       const int width=p.width/p.pageCount;
       p.paper[i]={i*width+2,2,width-4,p.height-4};
-      const int pdfMargin=s.margins>=3?0:8+s.margins*8;
+      const int pdfMargin=s.margins>=3?0:4+s.margins*4; // 1 (=normal) keeps the historical 8 px inset
       p.content[i]={i*width+pdfMargin,8,width-2*pdfMargin,p.height-54};
     }
   }
