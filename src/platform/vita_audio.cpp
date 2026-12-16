@@ -82,7 +82,8 @@ void VitaAudio::run() {
       }
     }
     auto& block=output[nextBuffer];
-    mixer.mix(block.data(),musicBlock.data(),count,effects.data(),effects.size(),playing,enabled_.load(),volume_.load());
+    // The page-sound switch must not silence the library music, so the music ramp is always enabled here.
+    mixer.mix(block.data(),musicBlock.data(),count,effects.data(),effects.size(),playing,true,volume_.load());
     if(sceAudioOutOutput(port_,block.data())<0) { available_.store(false); running_.store(false); }
     nextBuffer^=1;
   }

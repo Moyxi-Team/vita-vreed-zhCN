@@ -8,11 +8,11 @@ constexpr std::uint32_t rgb(int r,int g,int b) { return 0xff000000u|(b<<16)|(g<<
 int cycle(int value,int direction,int count) { return (value+direction+count)%count; }
 }
 const char* modeName(ReadingMode m) {
-  switch(m) { case ReadingMode::Book:return "BOOK"; case ReadingMode::Clean:return "CLEAN"; case ReadingMode::Oled:return "OLED NIGHT"; }
-  return "BOOK";
+  switch(m) { case ReadingMode::Book:return tr("BOOK","BOOK"); case ReadingMode::Clean:return tr("CLEAN","CLEAN"); case ReadingMode::Oled:return tr("OLED NIGHT","OLED NIGHT"); }
+  return tr("BOOK","BOOK");
 }
 Presentation presentation(const ReadingSettings& s,const HeightMeasure& measure,bool pdf) {
-  if(s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>2)
+  if(s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>3)
     throw std::runtime_error(tr("Invalid reading settings","Réglages de lecture invalides"));
   Presentation p; p.orientation=s.orientation;
   const bool vertical=s.orientation!=Orientation::Horizontal;
@@ -28,21 +28,22 @@ Presentation presentation(const ReadingSettings& s,const HeightMeasure& measure,
   if(p.theme.physical) {
     if(p.pageCount==2) { p.paper[0]={30,22,450,500}; p.paper[1]={480,22,450,500}; }
     else p.paper[0]=vertical?Rect{24,18,496,924}:Rect{72,18,816,506};
-    const int margin=p.pageCount==2||vertical?24+s.margins*8:40+s.margins*12;
+    const int margin=s.margins>=3?0:(p.pageCount==2||vertical?24+s.margins*8:40+s.margins*12);
     for(int i=0;i<p.pageCount;++i) {
       auto paper=p.paper[i];
       p.content[i]={paper.x+margin,paper.y+57,paper.width-2*margin,paper.height-108};
     }
   } else {
     p.paper[0]={0,0,p.width,p.height};
-    const int margin=vertical?32+s.margins*12:(s.mode==ReadingMode::Oled?80:64)+s.margins*16;
+    const int margin=s.margins>=3?0:(vertical?32+s.margins*12:(s.mode==ReadingMode::Oled?80:64)+s.margins*16);
     p.content[0]={margin,s.mode==ReadingMode::Oled?72:64,p.width-2*margin,p.height-(s.mode==ReadingMode::Oled?148:136)};
   }
   if(pdf&&!vertical) {
     for(int i=0;i<p.pageCount;++i) {
       const int width=p.width/p.pageCount;
       p.paper[i]={i*width+2,2,width-4,p.height-4};
-      p.content[i]={i*width+8,8,width-16,p.height-54};
+      const int pdfMargin=s.margins>=3?0:8+s.margins*8;
+      p.content[i]={i*width+pdfMargin,8,width-2*pdfMargin,p.height-54};
     }
   }
   if(pdf)for(int i=0;i<p.pageCount;++i)p.content[i].height=std::min(p.content[i].height,p.height-78-p.content[i].y);
@@ -57,7 +58,7 @@ bool adjustSetting(ReadingSettings& s,int row,int direction) {
     case 1:if(s.mode!=ReadingMode::Book)return false; s.bookLayout=s.bookLayout==BookLayout::Single?BookLayout::Spread:BookLayout::Single;break;
     case 2:s.fontSize=cycle(s.fontSize,direction,3);break;
     case 3:s.lineSpacing=cycle(s.lineSpacing,direction,3);break;
-    case 4:s.margins=cycle(s.margins,direction,3);break;
+    case 4:s.margins=cycle(s.margins,direction,4);break;
     case 5: {
       auto& kind=s.animation[static_cast<int>(s.mode)];
       kind=static_cast<TransitionKind>(cycle(static_cast<int>(kind),direction,s.mode==ReadingMode::Book?3:2));break;
@@ -73,8 +74,8 @@ bool adjustSetting(ReadingSettings& s,int row,int direction) {
 }
 std::string settingValue(const ReadingSettings& s,int row) {
   const char* sizes[]={tr("Small","Petite"),tr("Medium","Moyenne"),tr("Large","Grande")};
-  const char* spacing[]={tr("Tight","Serré"),"Normal",tr("Loose","Aéré")};
-  const char* margins[]={tr("Narrow","Étroites"),tr("Normal","Normales"),tr("Wide","Larges")};
+  const char* spacing[]={tr("Tight","Serré"),tr("Normal","Normal"),tr("Loose","Aéré")};
+  const char* margins[]={tr("Narrow","Étroites"),tr("Normal","Normales"),tr("Wide","Larges"),tr("No margins","Aucune")};
   switch(row) {
     case 0:return modeName(s.mode);
     case 1:if(s.orientation!=Orientation::Horizontal)return tr("Portrait: one page","Vertical : une page"); return s.mode!=ReadingMode::Book?tr("BOOK only","BOOK uniquement"):s.bookLayout==BookLayout::Single?tr("One page","Une page"):tr("Two pages","Deux pages");
@@ -82,7 +83,7 @@ std::string settingValue(const ReadingSettings& s,int row) {
     case 5:switch(animationFor(s)) { case TransitionKind::Curl:return tr("Page curl","Page Curl"); case TransitionKind::Slide:return tr("Slide","Slide"); case TransitionKind::None:return tr("None","Aucune"); } break;
     case 6:return s.pageSound?tr("On","Activé"):tr("Off","Désactivé");
     case 7:return std::to_string(s.soundVolume*25)+" %";
-    case 8: { const char* fonts[]={tr("System","Système"),"Serif","Sans","Mono"}; return fonts[s.fontFamily]; }
+    case 8: { const char* fonts[]={tr("System","Système"),tr("Serif","Serif"),tr("Sans","Sans"),tr("Monospace","Mono")}; return fonts[s.fontFamily]; }
     case 9:return s.bookmarkScreenshot?tr("On","Activée"):tr("Off","Désactivée");
     case 10: { const char* orientations[]={tr("Landscape","Horizontal"),tr("Portrait right","Vertical droite"),tr("Portrait left","Vertical gauche")}; return orientations[static_cast<int>(s.orientation)]; }
     default:return {};
@@ -97,7 +98,7 @@ bool validSettings(const ReadingSettings& s) {
   const auto mode=static_cast<int>(s.mode),layout=static_cast<int>(s.bookLayout);
   if(static_cast<int>(s.orientation)<0||static_cast<int>(s.orientation)>2)return false;
   if(s.fontFamily<0||s.fontFamily>3)return false;
-  if(mode<0||mode>2||layout<0||layout>1||s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>2||s.soundVolume<0||s.soundVolume>3)return false;
+  if(mode<0||mode>2||layout<0||layout>1||s.fontSize<0||s.fontSize>2||s.lineSpacing<0||s.lineSpacing>2||s.margins<0||s.margins>3||s.soundVolume<0||s.soundVolume>3)return false;
   for(int i=0;i<3;++i)if(static_cast<int>(s.animation[i])<0||static_cast<int>(s.animation[i])>(i==0?2:1))return false;
   return true;
 }

@@ -115,7 +115,7 @@ Chapter Epub::chapter(std::size_t index) const {
         const auto name=resolve(parent(spine[index]),source); auto bytes=entry(name);
         if(imageBytes+bytes.size()<=8*1024*1024) { image.image=imageData(path_+":"+name,std::move(bytes)); if(image.image)imageBytes+=image.image->bytes.size(); }
       } catch(const std::exception&) {}
-      if(!image.image)image.runs.push_back({"[Illustration non prise en charge]"});
+      if(!image.image)image.runs.push_back({tr("[Image not supported]","[Illustration non prise en charge]")});
       result.blocks.push_back(std::move(image));
     }
   };

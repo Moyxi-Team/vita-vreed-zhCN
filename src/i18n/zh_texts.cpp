@@ -64,6 +64,7 @@ const std::unordered_map<std::string,std::string>& chineseTexts() {
     {"Narrow","窄"},
     {"Normal","正常"},
     {"Wide","宽"},
+    {"No margins","无页边距"},
     {"Portrait: one page","竖屏：单页"},
     {"BOOK only","仅书本模式"},
     {"One page","单页"},
@@ -114,6 +115,17 @@ const std::unordered_map<std::string,std::string>& chineseTexts() {
     {"Storage or folder unavailable: ","存储或文件夹不可用："},
     {"Too many subfolders","子文件夹过多"},
     {"Library","书架"},
+    {"Mode","阅读模式"},
+    {"Animation","翻页动画"},
+    {"Volume","音量"},
+    {"Orientation","屏幕方向"},
+    {"BOOK","书籍"},
+    {"CLEAN","纯净"},
+    {"OLED NIGHT","OLED 夜间"},
+    {"Serif","衬线"},
+    {"Sans","无衬线"},
+    {"Monospace","等宽"},
+    {"[Image not supported]","[图片暂不支持]"},
   };
   return table;
 }

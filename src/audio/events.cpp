@@ -35,6 +35,10 @@ void PaperSounds::play(AudioEvent e) {
 }
 void PaperSounds::render(std::int16_t* output,std::size_t frames,int volume) {
   volume=std::clamp(volume,0,3);
+  // The synthesised page noise is quiet by nature; map the 4 volume steps to gains that stay audible
+  // on the handheld speakers (upstream used volume/4, which left even the default step almost silent).
+  static constexpr int gains[]={0,3,5,7};
+  const int gain=gains[volume];
   for(std::size_t i=0;i<frames;++i) {
     if(cursor_>=length_) { output[i]=0; continue; }
     if(event_==static_cast<int>(AudioEvent::StartupMusic)) {
@@ -44,8 +48,8 @@ void PaperSounds::render(std::int16_t* output,std::size_t frames,int volume) {
       const float attack=std::min(1.0f,phase/0.025f),fade=std::min(1.0f,(6-t)/0.8f);
       const float bell=std::sin(6.2831853f*notes[beat]*t)+0.22f*std::sin(6.2831853f*notes[beat]*2*t);
       const float pad=std::sin(6.2831853f*130.815f*t)+0.4f*std::sin(6.2831853f*196*t);
-      output[i]=static_cast<std::int16_t>((bell*std::exp(-phase*4)*attack+pad*0.17f)*fade*1300*volume/4);
-    } else output[i]=static_cast<std::int16_t>(samples_[event_][cursor_++]*volume/4);
+      output[i]=static_cast<std::int16_t>(std::clamp(int((bell*std::exp(-phase*4)*attack+pad*0.17f)*fade*1300*gain/4),-32768,32767));
+    } else output[i]=static_cast<std::int16_t>(std::clamp(int(samples_[event_][cursor_++])*gain/4,-32768,32767));
   }
 }
 }

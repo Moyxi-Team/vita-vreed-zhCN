@@ -17,6 +17,40 @@
 #include <psp2/sysmodule.h>
 extern "C" { extern float _vita2d_ortho_matrix[16]; }
 namespace vr {
+namespace {
+// The selectable reading fonts (DejaVu) carry no Han glyphs, so CJK runs are measured and drawn
+// with the bundled Noto Sans SC while Latin text keeps the typeface chosen in the settings.
+unsigned decodeCodePoint(const std::string& s,std::size_t& i) {
+  const unsigned char lead=static_cast<unsigned char>(s[i]);
+  int extra=0; unsigned cp=0;
+  if(lead<0x80) { cp=lead; extra=0; }
+  else if((lead>>5)==0x06) { cp=lead&0x1f; extra=1; }
+  else if((lead>>4)==0x0e) { cp=lead&0x0f; extra=2; }
+  else if((lead>>3)==0x1e) { cp=lead&0x07; extra=3; }
+  else { ++i; return 0xfffd; }
+  if(i+std::size_t(extra)>=s.size()) { i=s.size(); return 0xfffd; }
+  for(int k=1;k<=extra;++k) cp=(cp<<6)|(static_cast<unsigned char>(s[i+k])&0x3f);
+  i+=std::size_t(extra)+1; return cp;
+}
+bool cjkCodePoint(unsigned cp) {
+  return (cp>=0x2e80&&cp<=0x9fff)||(cp>=0xf900&&cp<=0xfaff)||(cp>=0xfe30&&cp<=0xfe4f)||
+         (cp>=0xff00&&cp<=0xffef)||(cp>=0x3000&&cp<=0x303f)||cp>=0x20000;
+}
+bool hasCjk(const std::string& s) {
+  for(std::size_t i=0;i<s.size();) if(cjkCodePoint(decodeCodePoint(s,i))) return true;
+  return false;
+}
+template<class Fn> void forEachScript(const std::string& s,Fn fn) {
+  std::size_t i=0;
+  while(i<s.size()) {
+    const std::size_t start=i; const bool cjk=cjkCodePoint(decodeCodePoint(s,i));
+    while(i<s.size()) { const std::size_t save=i; if(cjkCodePoint(decodeCodePoint(s,i))!=cjk) { i=save; break; } }
+    fn(cjk,s.substr(start,i-start));
+  }
+}
+// Reading text and fallback glyphs must share one pixel size so mixed lines keep a common baseline.
+unsigned glyphSize(float scale) { const int size=int(24*scale); return unsigned(size<1?1:size); }
+}
 Renderer::Renderer() {
   if(sceSysmoduleLoadModule(SCE_SYSMODULE_PGF)<0)throw std::runtime_error(tr("PGF module unavailable","Module PGF indisponible"));
   if(vita2d_init()<0) { sceSysmoduleUnloadModule(SCE_SYSMODULE_PGF); throw std::runtime_error(tr("Graphics initialization failed","Échec de l’initialisation graphique")); }
@@ -55,7 +89,15 @@ unsigned Renderer::uiSize(float scale) const {
   return unsigned(std::max(1,int(23*scale)));
 }
 int Renderer::rawWidth(const std::string& s,float scale) const {
-  if(readingFont_)return vita2d_font_text_width(readingFont_,unsigned(std::max(1,int(24*scale))),s.c_str());
+  if(readingFont_) {
+    if(!uiFont_||!hasCjk(s))return vita2d_font_text_width(readingFont_,glyphSize(scale),s.c_str());
+    int total=0;
+    forEachScript(s,[&](bool cjk,const std::string& run) {
+      total+=cjk?vita2d_font_text_width(uiFont_,glyphSize(scale),run.c_str())
+                :vita2d_font_text_width(readingFont_,glyphSize(scale),run.c_str());
+    });
+    return total;
+  }
   if(uiFont_)return vita2d_font_text_width(uiFont_,uiSize(scale),s.c_str());
   return vita2d_pgf_text_width(font_,scale,s.c_str());
 }
@@ -131,8 +173,17 @@ int Renderer::measure(const std::string& s,float scale) const {
 }
 void Renderer::text(int x,int y,const std::string& s,float scale,unsigned color) {
   textAdvance(s,scale,[&](const std::string& piece,float size){return rawWidth(piece,size);},[&](int offset,const std::string& piece){
-    if(readingFont_)vita2d_font_draw_text(readingFont_,x+offset,y,color,unsigned(std::max(1,int(24*scale))),piece.c_str());
-    else if(uiFont_)vita2d_font_draw_text(uiFont_,x+offset,y,color,uiSize(scale),piece.c_str());
+    const unsigned size=glyphSize(scale);
+    if(readingFont_) {
+      if(!uiFont_||!hasCjk(piece)) { vita2d_font_draw_text(readingFont_,x+offset,y,color,size,piece.c_str()); return; }
+      int advance=0;
+      forEachScript(piece,[&](bool cjk,const std::string& run) {
+        if(cjk) { vita2d_font_draw_text(uiFont_,x+offset+advance,y,color,size,run.c_str()); advance+=vita2d_font_text_width(uiFont_,size,run.c_str()); }
+        else { vita2d_font_draw_text(readingFont_,x+offset+advance,y,color,size,run.c_str()); advance+=vita2d_font_text_width(readingFont_,size,run.c_str()); }
+      });
+      return;
+    }
+    if(uiFont_)vita2d_font_draw_text(uiFont_,x+offset,y,color,uiSize(scale),piece.c_str());
     else vita2d_pgf_draw_text(font_,x+offset,y,color,scale,piece.c_str());
   });
 }
@@ -460,7 +511,7 @@ void Renderer::settings(const ReadingSettings& settings,int selected) {
   const unsigned bg=settings.mode==ReadingMode::Oled?RGBA8(0,0,0,255):RGBA8(20,26,31,250),fg=RGBA8(228,230,228,255),dim=RGBA8(137,151,159,255);
   const int w=std::min(510,presentation_.width-32),x=(presentation_.width-w)/2,y=(presentation_.height-512)/2;
   vita2d_draw_rectangle(x,y,w,512,bg); text(x+24,y+36,tr("Reading","Lecture"),1.2f,fg);
-  const char* labels[]={"Mode",tr("Layout","Disposition"),tr("Font size","Taille de police"),tr("Line spacing","Interligne"),tr("Margins","Marges"),"Animation",tr("Page sound","Son de page"),"Volume",tr("Font","Police"),tr("Bookmark screenshot","Capture sur signet"),"Orientation"};
+  const char* labels[]={tr("Mode","Mode"),tr("Layout","Disposition"),tr("Font size","Taille de police"),tr("Line spacing","Interligne"),tr("Margins","Marges"),tr("Animation","Animation"),tr("Page sound","Son de page"),tr("Volume","Volume"),tr("Font","Police"),tr("Bookmark screenshot","Capture sur signet"),tr("Orientation","Orientation")};
   for(int row=0;row<settingsRowCount;++row) {
     const int line=y+53+row*34;
     if(row==selected)vita2d_draw_rectangle(x+12,line-3,w-24,30,RGBA8(36,48,56,255));
