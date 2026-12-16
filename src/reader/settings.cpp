@@ -28,7 +28,8 @@ Presentation presentation(const ReadingSettings& s,const HeightMeasure& measure,
   if(p.theme.physical) {
     if(p.pageCount==2) { p.paper[0]={30,22,450,500}; p.paper[1]={480,22,450,500}; }
     else p.paper[0]=vertical?Rect{24,18,496,924}:Rect{72,18,816,506};
-    const int margin=s.margins>=3?0:(p.pageCount==2||vertical?24+s.margins*8:40+s.margins*12);
+    // "No margins" still keeps a narrow gutter between the two pages of a spread, otherwise the columns touch.
+    const int margin=s.margins>=3?(p.pageCount==2?6:0):(p.pageCount==2||vertical?24+s.margins*8:40+s.margins*12);
     for(int i=0;i<p.pageCount;++i) {
       auto paper=p.paper[i];
       p.content[i]={paper.x+margin,paper.y+57,paper.width-2*margin,paper.height-108};
