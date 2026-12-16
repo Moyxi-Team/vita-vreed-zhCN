@@ -188,8 +188,14 @@ void App::run() {
       // A slow frame (page rasterised, image decoded, surfaces captured) used to snap
       // the running turn to its end state, which showed up as a missing animation.
       // Only a genuine pause may end the turn; a merely slow frame re-bases the clock.
-      if(delta>interaction::resumeGapMs)finishTurn(input.nowMs);
-      else if(delta>interaction::pauseGapMs)turn_.rebase(input.nowMs);
+      if(delta>interaction::pauseGapMs) {
+        // Only a drag that is waiting for the finger may be abandoned after a real
+        // pause. An automatic animation (Completing/Cancelling) never needs input, so
+        // it is always re-based instead of being snapped to its end state.
+        const bool waitingForInput=turn_.motion().state()==TurnState::Dragging;
+        if(waitingForInput&&delta>interaction::resumeGapMs)finishTurn(input.nowMs);
+        else turn_.rebase(input.nowMs);
+      }
     }
     lastFrame_=input.nowMs;
     try {
