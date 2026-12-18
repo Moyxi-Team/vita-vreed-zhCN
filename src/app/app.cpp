@@ -325,6 +325,10 @@ void App::run() {
       const bool changed=refreshPages_; refreshSecond(measure);
       if(changed)renderer_.prepareImages({&session_.page(),second_.page.get()});
       ribbon_.setVisible(bookmarked()&&settings_.mode==ReadingMode::Book,renderNow); ribbon_.tick(renderNow);
+      // Cache the page outside the frame that draws it: the next input poll then runs
+      // immediately, so a tap starts the turn on the frame it was made.
+      if(!turn_.motion().active())
+        renderer_.prepareReaderScene(books_[selected_],session_.page(),session_.position,session_.pageCount(),session_.chapterCount(),second_);
     }
     renderer_.begin(state_!=State::Library);
     if(state_==State::Library) {

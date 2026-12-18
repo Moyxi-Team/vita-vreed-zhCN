@@ -27,26 +27,34 @@ std::vector<Page> paginate(const Chapter& chapter,const Layout& l,const Measure&
     }
     const float scale=block.kind==Block::Kind::Heading?l.scale*1.15f:l.scale;
     std::string text; for(const auto& run:block.runs)text+=run.text;
-    std::string line; std::size_t lineOffset=base;
+    std::string line; std::size_t lineOffset=base; int lineWidth=0;
+    // Track the running width instead of re-measuring the whole line for every word:
+    // glyph advances add up exactly, and re-measuring made each line cost O(words^2),
+    // which is what a chapter turn paid for before the first animation frame.
     for(std::size_t i=0;i<text.size();) {
-      if(text[i]=='\n') { emit(line,scale,line.empty()?base+i:lineOffset); line.clear(); ++i; continue; }
+      if(text[i]=='\n') { emit(line,scale,line.empty()?base+i:lineOffset); line.clear(); lineWidth=0; ++i; continue; }
       if(text[i]==' ') { ++i; continue; }
       const auto begin=i;
       while(i<text.size()&&text[i]!=' '&&text[i]!='\n')++i;
       const auto word=text.substr(begin,i-begin);
-      auto candidate=line+(line.empty()?"":" ")+word;
-      if(measure(candidate,scale)<=l.width) { if(line.empty())lineOffset=base+begin; line=std::move(candidate); continue; }
-      if(!line.empty()) { emit(line,scale,lineOffset,block.kind==Block::Kind::Paragraph); line.clear(); }
+      const int wordWidth=measure(word,scale);
+      const int spaceWidth=line.empty()?0:measure(" ",scale);
+      if(lineWidth+spaceWidth+wordWidth<=l.width) {
+        if(line.empty())lineOffset=base+begin; else line+=' ';
+        line+=word; lineWidth+=spaceWidth+wordWidth; continue;
+      }
+      if(!line.empty()) { emit(line,scale,lineOffset,block.kind==Block::Kind::Paragraph); line.clear(); lineWidth=0; }
       // A wrapped word normally fits intact. Only split oversized words into glyphs.
-      if(measure(word,scale)<=l.width) { line=word; lineOffset=base+begin; continue; }
+      if(wordWidth<=l.width) { line=word; lineWidth=wordWidth; lineOffset=base+begin; continue; }
       for(std::size_t j=0;j<word.size();) {
         std::size_t end=j+1;
         while(end<word.size()&&(static_cast<unsigned char>(word[end])&0xc0)==0x80)++end;
         const auto glyph=word.substr(j,end-j);
-        if(measure(glyph,scale)>l.width)throw std::runtime_error(tr("Glyph exceeds page width","Un caractère dépasse la largeur de la page"));
-        if(!line.empty()&&measure(line+glyph,scale)>l.width) { emit(line,scale,lineOffset); line.clear(); }
+        const int glyphWidth=measure(glyph,scale);
+        if(glyphWidth>l.width)throw std::runtime_error(tr("Glyph exceeds page width","Un caractère dépasse la largeur de la page"));
+        if(!line.empty()&&lineWidth+glyphWidth>l.width) { emit(line,scale,lineOffset); line.clear(); lineWidth=0; }
         if(line.empty())lineOffset=base+begin+j;
-        line+=glyph; j=end;
+        line+=glyph; lineWidth+=glyphWidth; j=end;
       }
     }
     if(!line.empty())emit(line,scale,lineOffset);

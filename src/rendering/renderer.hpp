@@ -42,6 +42,13 @@ public:
   void opening(float progress,std::size_t selected);
   void reader(const Book& book,const Page& page,Position position,std::size_t pageCount,
               std::size_t chapters,const Session::VisiblePage& second,float ribbon=0);
+  // Rebuilds the cached reading scene outside the drawing pass. Drawing a page used
+  // to cost one glyph quad per character every single frame, which kept the input
+  // poll from running often enough for a tap to feel immediate. With the scene cached
+  // a frame is a single textured quad, so the turn starts on the frame of the touch.
+  void prepareReaderScene(const Book& book,const Page& page,Position position,std::size_t pageCount,
+                          std::size_t chapters,const Session::VisiblePage& second);
+  void invalidateReaderScene() { readerSceneValid_=false; }
   bool captureTurn(const Book& book,Session& current,const Session::VisiblePage& currentSecond,
                    Session& next,const Session::VisiblePage& nextSecond);
   void transition(const PageTransition& transition);
@@ -69,6 +76,13 @@ private:
   vita2d_font* readingFont_=nullptr;
   int fontFamily_=0;
   int rawWidth(const std::string& text,float scale) const;
+  int rawWidthUncached(const std::string& text,float scale) const;
+  // Glyph advances never change for a given size, so both measurement paths memoise.
+  // Without this the same line was re-measured glyph by glyph on every frame.
+  struct WidthCache { std::map<std::string,int> raw,advance; };
+  mutable std::map<float,WidthCache> widths_;
+  void clearWidths() { widths_.clear(); }
+  int cachedWidth(const std::string& text,float scale,bool advance) const;
   int fontHeight(float scale) const;
   vita2d_texture* logo_=nullptr;
   vita2d_texture* mascots_=nullptr;
@@ -83,6 +97,21 @@ private:
   std::string openingTitle_;
   unsigned openingCover_=0xff5f674c;
   bool ensureSurfaces();
+  bool ensureReaderScene();
+  struct ReaderSceneKey {
+    std::size_t chapter=0,page=0,secondChapter=0,secondPage=0,pageCount=0,count=0,chapters=0;
+    int width=0,height=0,family=0;
+    bool operator==(const ReaderSceneKey& o) const {
+      return chapter==o.chapter&&page==o.page&&secondChapter==o.secondChapter&&secondPage==o.secondPage
+        &&pageCount==o.pageCount&&count==o.count&&chapters==o.chapters&&width==o.width
+        &&height==o.height&&family==o.family;
+    }
+  };
+  vita2d_texture* readerScene_=nullptr;
+  bool readerSceneValid_=false,readerSceneFailed_=false;
+  ReaderSceneKey readerSceneKey_{};
+  void drawReaderScene(const Book& book,const Page& page,Position position,std::size_t count,
+                       std::size_t chapters,const Session::VisiblePage& second,float ribbon);
   void capture(vita2d_texture* target,const Book& book,Session& session,const Session::VisiblePage& second);
   void paint(const std::vector<PaintRect>& rectangles);
   void drawPage(const Page& page,int index,Position position,std::size_t count,std::size_t chapters);

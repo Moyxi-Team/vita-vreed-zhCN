@@ -8,8 +8,11 @@ int SwipeGesture::update(const TouchPoint& point) {
   if(point.phase==TouchPhase::Cancel||point.phase==TouchPhase::Up) { pending_=false; return 0; }
   if(!pending_||point.phase!=TouchPhase::Move)return 0;
   const float dx=point.x-start_.x,dy=point.y-start_.y;
+  // A firm swipe used to be discarded unless it was 24px long and 1.2x wider than it
+  // was tall, which is why short or slightly diagonal flicks felt ignored. Vertical
+  // travel still abandons the gesture, so a scroll or a drag is never read as a turn.
   if(std::abs(dy)>36&&std::abs(dy)>std::abs(dx)) { pending_=false; return 0; }
-  if(std::abs(dx)<24||std::abs(dx)<std::abs(dy)*1.2f)return 0;
+  if(std::abs(dx)<14||std::abs(dx)<std::abs(dy))return 0;
   pending_=false; return dx<0?1:-1;
 }
 TouchPoint TouchTracker::sample(const Contact* contacts,int count,bool valid) {

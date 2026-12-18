@@ -72,6 +72,7 @@ Renderer::~Renderer() {
   if(uiFont_)vita2d_free_font(uiFont_);
   if(source_)vita2d_free_texture(source_);
   if(destination_)vita2d_free_texture(destination_);
+  if(readerScene_)vita2d_free_texture(readerScene_);
   vita2d_free_pgf(font_); vita2d_fini(); sceSysmoduleUnloadModule(SCE_SYSMODULE_PGF);
 }
 void Renderer::prepareLayout() { vita2d_wait_rendering_done(); } // Measurements may populate the shared glyph atlas.
@@ -84,11 +85,24 @@ void Renderer::selectFont(int family) {
   if(family&&!next)throw std::runtime_error(tr("Cannot load font","Impossible de charger la police"));
   if(readingFont_)vita2d_free_font(readingFont_);
   readingFont_=next; fontFamily_=family;
+  clearWidths(); readerSceneValid_=false;
 }
 unsigned Renderer::uiSize(float scale) const {
   return unsigned(std::max(1,int(23*scale)));
 }
 int Renderer::rawWidth(const std::string& s,float scale) const {
+  if(s.empty())return 0;
+  if(s.size()<2)return rawWidthUncached(s,scale);
+  auto& cache=widths_[scale].raw;
+  const auto found=cache.find(s);
+  if(found!=cache.end())return found->second;
+  const int width=rawWidthUncached(s,scale);
+  // Guards against unbounded growth while paginating very large chapters.
+  if(cache.size()>=6000)cache.clear();
+  cache.emplace(s,width);
+  return width;
+}
+int Renderer::rawWidthUncached(const std::string& s,float scale) const {
   if(readingFont_) {
     if(!uiFont_||!hasCjk(s))return vita2d_font_text_width(readingFont_,glyphSize(scale),s.c_str());
     int total=0;
@@ -164,12 +178,20 @@ void Renderer::configure(const Presentation& p) {
   auto paper=pageDecoration(p);
   auto ribbon=bookmarkRibbon(p.paper[p.pageCount-1]);
   presentation_=p; paper_=std::move(paper); ribbon_=std::move(ribbon);
+  readerSceneValid_=false;
 }
 void Renderer::paint(const std::vector<PaintRect>& rectangles) {
   for(const auto& rect:rectangles)vita2d_draw_rectangle(rect.bounds.x,rect.bounds.y,rect.bounds.width,rect.bounds.height,rect.color);
 }
 int Renderer::measure(const std::string& s,float scale) const {
-  return textAdvance(s,scale,[&](const std::string& piece,float size){return rawWidth(piece,size);},[](int,const std::string&){});
+  if(s.empty())return 0;
+  auto& cache=widths_[scale].advance;
+  const auto found=cache.find(s);
+  if(found!=cache.end())return found->second;
+  const int width=textAdvance(s,scale,[&](const std::string& piece,float size){return rawWidth(piece,size);},[](int,const std::string&){});
+  if(cache.size()>=6000)cache.clear();
+  cache.emplace(s,width);
+  return width;
 }
 void Renderer::text(int x,int y,const std::string& s,float scale,unsigned color) {
   textAdvance(s,scale,[&](const std::string& piece,float size){return rawWidth(piece,size);},[&](int offset,const std::string& piece){
@@ -390,7 +412,41 @@ void Renderer::opening(float progress,std::size_t selected) {
   if(cover>1)vita2d_draw_rectangle(x+cover,y,6,h,RGBA8(0,0,0,int(80*(1-unfold))));
   if(t>0.75f)drawScene(destination_,0,RGBA8(255,255,255,int(255*smoothStep((t-0.75f)/0.25f))));
 }
+bool Renderer::ensureReaderScene() {
+  if(readerScene_)return true;
+  if(readerSceneFailed_)return false;
+  vita2d_wait_rendering_done();
+  readerScene_=vita2d_create_empty_texture_rendertarget(960,544,SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
+  if(!readerScene_) { readerSceneFailed_=true; return false; }
+  return true;
+}
+void Renderer::prepareReaderScene(const Book& book,const Page& page,Position position,std::size_t count,
+                                  std::size_t chapters,const Session::VisiblePage& second) {
+  // A zoomed or moving PDF repaints its viewport every frame, so it stays on the
+  // direct path instead of paying for a rebuild it would invalidate immediately.
+  if(book.format==Book::Format::Pdf&&(pdfView_.zoomed()||pdfView_.moving())) { readerSceneValid_=false; return; }
+  ReaderSceneKey key;
+  key.chapter=position.chapter; key.page=position.page;
+  key.secondChapter=second.page?second.position.chapter:0;
+  key.secondPage=second.page?second.position.page:0;
+  key.pageCount=presentation_.pageCount; key.count=count; key.chapters=chapters;
+  key.width=presentation_.width; key.height=presentation_.height; key.family=fontFamily_;
+  if(readerSceneValid_&&key==readerSceneKey_)return;
+  if(!ensureReaderScene()) { readerSceneValid_=false; return; }
+  vita2d_wait_rendering_done();
+  vita2d_set_clear_color(presentation_.theme.background);
+  projection(presentation_.orientation);
+  vita2d_start_drawing_advanced(readerScene_,0); vita2d_clear_screen();
+  drawReaderScene(book,page,position,count,chapters,second,-1);
+  vita2d_end_drawing(); vita2d_wait_rendering_done();
+  readerSceneKey_=key; readerSceneValid_=true;
+}
 void Renderer::reader(const Book& book,const Page& page,Position p,std::size_t count,std::size_t chapters,const Session::VisiblePage& second,float ribbon) {
+  // One textured quad per frame instead of one quad per glyph.
+  if(readerSceneValid_&&readerScene_) { drawScene(readerScene_); drawRibbon(ribbon); return; }
+  drawReaderScene(book,page,p,count,chapters,second,ribbon);
+}
+void Renderer::drawReaderScene(const Book& book,const Page& page,Position p,std::size_t count,std::size_t chapters,const Session::VisiblePage& second,float ribbon) {
   paint(paper_);
   for(int i=0;i<presentation_.pageCount&&book.format!=Book::Format::Pdf;++i) {
     const auto paper=presentation_.paper[i];
@@ -435,7 +491,7 @@ bool Renderer::saveScreenshot(const Book& book,Session& session,const Session::V
   vita2d_set_clear_color(presentation_.theme.background);
   projection(presentation_.orientation);
   vita2d_start_drawing_advanced(source_,0); vita2d_clear_screen();
-  reader(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second,1);
+  drawReaderScene(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second,1);
   vita2d_end_drawing(); vita2d_wait_rendering_done();
   png_image image{}; image.version=PNG_IMAGE_VERSION; image.width=presentation_.width; image.height=presentation_.height; image.format=PNG_FORMAT_RGBA;
   const void* pixels=vita2d_texture_get_datap(source_);
@@ -494,11 +550,27 @@ bool Renderer::ensureSurfaces() {
   return true;
 }
 void Renderer::capture(vita2d_texture* target,const Book& book,Session& session,const Session::VisiblePage& second) {
+  // The outgoing page of a turn is the page already on screen, so its cached scene is
+  // reusable as-is. Reusing it removes a full repaint from the start of every turn.
+  ReaderSceneKey want;
+  want.chapter=session.position.chapter; want.page=session.position.page;
+  want.secondChapter=second.page?second.position.chapter:0;
+  want.secondPage=second.page?second.position.page:0;
+  want.pageCount=presentation_.pageCount; want.count=session.pageCount(); want.chapters=session.chapterCount();
+  want.width=presentation_.width; want.height=presentation_.height; want.family=fontFamily_;
+  if(target==source_&&readerSceneValid_&&readerScene_&&book.format!=Book::Format::Pdf&&want==readerSceneKey_) {
+    vita2d_set_clear_color(presentation_.theme.background);
+    projection(presentation_.orientation);
+    vita2d_start_drawing_advanced(target,0); vita2d_clear_screen();
+    drawScene(readerScene_);
+    vita2d_end_drawing(); vita2d_wait_rendering_done();
+    return;
+  }
   vita2d_set_clear_color(presentation_.theme.background);
   projection(presentation_.orientation);
   vita2d_start_drawing_advanced(target,0); vita2d_clear_screen();
   capturing_=true;
-  reader(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second,-1);
+  drawReaderScene(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second,-1);
   capturing_=false;
   vita2d_end_drawing(); vita2d_wait_rendering_done();
 }
