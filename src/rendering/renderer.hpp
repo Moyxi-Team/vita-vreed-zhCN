@@ -49,6 +49,13 @@ public:
   void prepareReaderScene(const Book& book,const Page& page,Position position,std::size_t pageCount,
                           std::size_t chapters,const Session::VisiblePage& second);
   void invalidateReaderScene() { readerSceneValid_=false; }
+  // The page a forward turn will land on is painted into the turn's target surface
+  // while the reader is idle. A tap then only has to start the animation, instead of
+  // rasterising a whole page first and only afterwards moving anything on screen.
+  bool prepareNextScene(const Book& book,const Page& page,Position position,std::size_t pageCount,
+                        std::size_t chapters,const Session::VisiblePage& second);
+  void invalidateNextScene() { nextSceneValid_=false; }
+  bool nextSceneReady(const Book& book,Session& next,const Session::VisiblePage& nextSecond) const;
   bool captureTurn(const Book& book,Session& current,const Session::VisiblePage& currentSecond,
                    Session& next,const Session::VisiblePage& nextSecond);
   void transition(const PageTransition& transition);
@@ -110,6 +117,10 @@ private:
   vita2d_texture* readerScene_=nullptr;
   bool readerSceneValid_=false,readerSceneFailed_=false;
   ReaderSceneKey readerSceneKey_{};
+  bool nextSceneValid_=false;
+  ReaderSceneKey nextSceneKey_{};
+  ReaderSceneKey sceneKey(const Book& book,const Page& page,Position position,std::size_t count,
+                          std::size_t chapters,const Session::VisiblePage& second) const;
   void drawReaderScene(const Book& book,const Page& page,Position position,std::size_t count,
                        std::size_t chapters,const Session::VisiblePage& second,float ribbon);
   void capture(vita2d_texture* target,const Book& book,Session& session,const Session::VisiblePage& second);

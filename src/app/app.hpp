@@ -43,6 +43,21 @@ private:
   bool bookmarked() const;
   void changeSetting(int direction,const Measure& measure);
   void refreshSecond(const Measure& measure);
+  // While a page sits untouched, the forward turn's landing page is resolved and
+  // painted ahead of time, so tapping "next" only has to start the animation.
+  void prepareNextPage(const Measure& measure);
+  struct ProbeKey {
+    std::size_t chapter=~std::size_t(0),page=~std::size_t(0),count=0,pageCount=0,chapters=0;
+    int family=0;
+    bool operator==(const ProbeKey& other) const {
+      return chapter==other.chapter&&page==other.page&&count==other.count&&pageCount==other.pageCount
+             &&chapters==other.chapters&&family==other.family;
+    }
+  };
+  Session nextProbe_;
+  Session::VisiblePage nextProbeSecond_;
+  ProbeKey probeKey_{};
+  bool probeTried_=false,probeReady_=false;
   void requestTurn(int direction,const Measure& measure,const TouchPoint* touch=nullptr);
   void turnEvents(TurnEvents events,double nowMs);
   void finishTurn(double nowMs);

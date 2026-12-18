@@ -11,12 +11,14 @@ static float turnDuration(TransitionKind kind) {
     default:return interaction::slideMs;
   }
 }
-bool PageTransition::start(int direction,TransitionKind kind,double nowMs) {
+bool PageTransition::start(int direction,TransitionKind kind,double nowMs,float capMs) {
   if(active()||(direction!=1&&direction!=-1))return false;
   state_=TurnState::Completing; kind_=kind; direction_=direction; progress_=from_=0; target_=1;
   started_=nowMs; sounded_=false; corner_=0.5f;
   lastSample_=clock_=nowMs;
-  duration_=turnDuration(kind);
+  baseMs_=turnDuration(kind);
+  if(capMs>0&&baseMs_>capMs)baseMs_=capMs;
+  duration_=baseMs_;
   return true;
 }
 bool PageTransition::beginDrag(int direction,TransitionKind kind,double nowMs,float x,float y,float width,float top,float height) {
@@ -37,7 +39,7 @@ void PageTransition::drag(float x,double nowMs) {
 void PageTransition::settle(bool accept,double nowMs) {
   from_=progress_; target_=accept?1:0; state_=accept?TurnState::Completing:TurnState::Cancelling; started_=nowMs;
   clock_=lastSample_=nowMs;
-  const float total=turnDuration(kind_);
+  const float total=baseMs_>0?baseMs_:turnDuration(kind_);
   duration_=kind_==TransitionKind::None?0:std::max(interaction::settleMinMs,total*std::abs(target_-from_));
 }
 void PageTransition::release(double nowMs) {

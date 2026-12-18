@@ -8,7 +8,12 @@ bool ReaderTurn::prepare(Session& current,int direction,const Measure& measure,i
   if(!candidate->turn(direction,measure,pages))return false;
   candidate_=std::move(candidate); current_=&current; direction_=direction; return true;
 }
-bool ReaderTurn::start(TransitionKind kind,double nowMs) { return candidate_&&motion_.start(direction_,kind,nowMs); }
+bool ReaderTurn::adopt(Session& current,int direction,std::unique_ptr<Session> candidate) {
+  if(motion_.active()||!candidate)return false;
+  candidate_.reset(); current_=nullptr; direction_=0;
+  candidate_=std::move(candidate); current_=&current; direction_=direction; return true;
+}
+bool ReaderTurn::start(TransitionKind kind,double nowMs,float capMs) { return candidate_&&motion_.start(direction_,kind,nowMs,capMs); }
 bool ReaderTurn::beginDrag(TransitionKind kind,double nowMs,float x,float y,float width,float top,float height) {
   return candidate_&&motion_.beginDrag(direction_,kind,nowMs,x,y,width,top,height);
 }

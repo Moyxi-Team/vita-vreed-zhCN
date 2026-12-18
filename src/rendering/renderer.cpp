@@ -85,7 +85,7 @@ void Renderer::selectFont(int family) {
   if(family&&!next)throw std::runtime_error(tr("Cannot load font","Impossible de charger la police"));
   if(readingFont_)vita2d_free_font(readingFont_);
   readingFont_=next; fontFamily_=family;
-  clearWidths(); readerSceneValid_=false;
+  clearWidths(); readerSceneValid_=false; nextSceneValid_=false;
 }
 unsigned Renderer::uiSize(float scale) const {
   return unsigned(std::max(1,int(23*scale)));
@@ -178,7 +178,7 @@ void Renderer::configure(const Presentation& p) {
   auto paper=pageDecoration(p);
   auto ribbon=bookmarkRibbon(p.paper[p.pageCount-1]);
   presentation_=p; paper_=std::move(paper); ribbon_=std::move(ribbon);
-  readerSceneValid_=false;
+  readerSceneValid_=false; nextSceneValid_=false;
 }
 void Renderer::paint(const std::vector<PaintRect>& rectangles) {
   for(const auto& rect:rectangles)vita2d_draw_rectangle(rect.bounds.x,rect.bounds.y,rect.bounds.width,rect.bounds.height,rect.color);
@@ -381,6 +381,7 @@ void Renderer::drawPage(const Page& page,int index,Position position,std::size_t
 }
 bool Renderer::captureOpening(const std::vector<Book>& books,std::size_t selected,Session& session,const Session::VisiblePage& second) {
   vita2d_wait_rendering_done(); if(!ensureSurfaces())return false;
+  nextSceneValid_=false;
   openingTitle_=books[selected].title;
   unsigned seed=2166136261u; for(unsigned char c:openingTitle_)seed=(seed^c)*16777619u;
   const unsigned palette[]={RGBA8(77,109,103,255u),RGBA8(139,72,59,255u),RGBA8(119,97,142,255u),RGBA8(154,121,61,255u),RGBA8(61,86,121,255u),RGBA8(114,91,76,255u)};
@@ -420,17 +421,23 @@ bool Renderer::ensureReaderScene() {
   if(!readerScene_) { readerSceneFailed_=true; return false; }
   return true;
 }
-void Renderer::prepareReaderScene(const Book& book,const Page& page,Position position,std::size_t count,
-                                  std::size_t chapters,const Session::VisiblePage& second) {
-  // A zoomed or moving PDF repaints its viewport every frame, so it stays on the
-  // direct path instead of paying for a rebuild it would invalidate immediately.
-  if(book.format==Book::Format::Pdf&&(pdfView_.zoomed()||pdfView_.moving())) { readerSceneValid_=false; return; }
+Renderer::ReaderSceneKey Renderer::sceneKey(const Book& book,const Page& page,Position position,std::size_t count,
+                                            std::size_t chapters,const Session::VisiblePage& second) const {
+  (void)book; (void)page;
   ReaderSceneKey key;
   key.chapter=position.chapter; key.page=position.page;
   key.secondChapter=second.page?second.position.chapter:0;
   key.secondPage=second.page?second.position.page:0;
   key.pageCount=presentation_.pageCount; key.count=count; key.chapters=chapters;
   key.width=presentation_.width; key.height=presentation_.height; key.family=fontFamily_;
+  return key;
+}
+void Renderer::prepareReaderScene(const Book& book,const Page& page,Position position,std::size_t count,
+                                  std::size_t chapters,const Session::VisiblePage& second) {
+  // A zoomed or moving PDF repaints its viewport every frame, so it stays on the
+  // direct path instead of paying for a rebuild it would invalidate immediately.
+  if(book.format==Book::Format::Pdf&&(pdfView_.zoomed()||pdfView_.moving())) { readerSceneValid_=false; return; }
+  const auto key=sceneKey(book,page,position,count,chapters,second);
   if(readerSceneValid_&&key==readerSceneKey_)return;
   if(!ensureReaderScene()) { readerSceneValid_=false; return; }
   vita2d_wait_rendering_done();
@@ -552,12 +559,7 @@ bool Renderer::ensureSurfaces() {
 void Renderer::capture(vita2d_texture* target,const Book& book,Session& session,const Session::VisiblePage& second) {
   // The outgoing page of a turn is the page already on screen, so its cached scene is
   // reusable as-is. Reusing it removes a full repaint from the start of every turn.
-  ReaderSceneKey want;
-  want.chapter=session.position.chapter; want.page=session.position.page;
-  want.secondChapter=second.page?second.position.chapter:0;
-  want.secondPage=second.page?second.position.page:0;
-  want.pageCount=presentation_.pageCount; want.count=session.pageCount(); want.chapters=session.chapterCount();
-  want.width=presentation_.width; want.height=presentation_.height; want.family=fontFamily_;
+  const auto want=sceneKey(book,session.page(),session.position,session.pageCount(),session.chapterCount(),second);
   if(target==source_&&readerSceneValid_&&readerScene_&&book.format!=Book::Format::Pdf&&want==readerSceneKey_) {
     vita2d_set_clear_color(presentation_.theme.background);
     projection(presentation_.orientation);
@@ -574,13 +576,37 @@ void Renderer::capture(vita2d_texture* target,const Book& book,Session& session,
   capturing_=false;
   vita2d_end_drawing(); vita2d_wait_rendering_done();
 }
+bool Renderer::prepareNextScene(const Book& book,const Page& page,Position position,std::size_t count,
+                                std::size_t chapters,const Session::VisiblePage& second) {
+  if(book.format==Book::Format::Pdf) { nextSceneValid_=false; return false; }
+  if(!ensureSurfaces()) { nextSceneValid_=false; return false; }
+  const auto key=sceneKey(book,page,position,count,chapters,second);
+  if(nextSceneValid_&&key==nextSceneKey_)return true;
+  nextSceneValid_=false;
+  vita2d_set_clear_color(presentation_.theme.background);
+  projection(presentation_.orientation);
+  vita2d_start_drawing_advanced(destination_,0); vita2d_clear_screen();
+  capturing_=true;
+  drawReaderScene(book,page,position,count,chapters,second,-1);
+  capturing_=false;
+  vita2d_end_drawing(); vita2d_wait_rendering_done();
+  nextSceneKey_=key; nextSceneValid_=true;
+  return true;
+}
+bool Renderer::nextSceneReady(const Book& book,Session& next,const Session::VisiblePage& nextSecond) const {
+  if(!nextSceneValid_||book.format==Book::Format::Pdf)return false;
+  return sceneKey(book,next.page(),next.position,next.pageCount(),next.chapterCount(),nextSecond)==nextSceneKey_;
+}
 bool Renderer::captureTurn(const Book& book,Session& current,const Session::VisiblePage& currentSecond,Session& next,const Session::VisiblePage& nextSecond) {
   vita2d_wait_rendering_done();
   if(!ensureSurfaces())return false;
+  const bool ready=nextSceneReady(book,next,nextSecond);
   capture(source_,book,current,currentSecond);
   const auto view=pdfView_; pdfView_.resetPan();
-  capture(destination_,book,next,nextSecond);
-  pdfView_=view; return true;
+  // A prepared target surface already holds the incoming page, so the tap does not
+  // pay for a second full page rasterisation before the animation can start.
+  if(!ready) capture(destination_,book,next,nextSecond);
+  pdfView_=view; nextSceneValid_=false; return true;
 }
 void Renderer::transition(const PageTransition& motion) {
   if(!source_||!destination_)return;

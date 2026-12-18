@@ -117,6 +117,27 @@ void App::refreshSecond(const Measure& measure) {
     catch(const std::exception& e) { error_=e.what(); }
   }
 }
+void App::prepareNextPage(const Measure& measure) {
+  const auto& book=books_[selected_];
+  // A PDF viewport is respanned on demand, so there is nothing worth caching here.
+  if(book.format==Book::Format::Pdf) { probeTried_=false; probeReady_=false; return; }
+  ProbeKey key;
+  key.chapter=session_.position.chapter; key.page=session_.position.page;
+  key.count=session_.pageCount(); key.pageCount=presentation_.pageCount;
+  key.chapters=session_.chapterCount(); key.family=settings_.fontFamily;
+  if(probeTried_&&key==probeKey_)return;
+  probeKey_=key; probeTried_=true; probeReady_=false;
+  try {
+    nextProbe_=session_; nextProbeSecond_={};
+    if(!nextProbe_.turn(1,measure,presentation_.pageCount))return; // Last page: nothing to prepare.
+    if(presentation_.pageCount==2)nextProbeSecond_=nextProbe_.secondPage(measure);
+    // The visible pages stay in the list: prepareImages evicts textures it is not told
+    // about, and dropping the page on screen would blank its pictures on the next frame.
+    renderer_.prepareImages({&session_.page(),second_.page.get(),&nextProbe_.page(),nextProbeSecond_.page.get()});
+    probeReady_=renderer_.prepareNextScene(book,nextProbe_.page(),nextProbe_.position,nextProbe_.pageCount(),
+                                           nextProbe_.chapterCount(),nextProbeSecond_);
+  } catch(const std::exception&) { probeReady_=false; }
+}
 void App::turnEvents(TurnEvents events,double nowMs) {
   if(events.sound)audio_.emit(events.direction>0?AudioEvent::PageForward:AudioEvent::PageBackward);
   if(events.commit) {
@@ -130,12 +151,26 @@ void App::finishTurn(double nowMs) { turnEvents(turn_.finish(),nowMs); }
 void App::requestTurn(int direction,const Measure& measure,const TouchPoint* touch) {
   finishTurn(platform_.nowMs());
   renderer_.prepareLayout(); refreshSecond(measure);
-  if(!turn_.prepare(session_,direction,measure,presentation_.pageCount)) {
+  // A forward tap reuses the candidate resolved while the page sat idle: its chapter
+  // is already parsed, paginated and painted, so the tap no longer stalls on any of it.
+  bool prepared=false;
+  if(direction>0&&probeReady_&&books_[selected_].format!=Book::Format::Pdf) {
+    ProbeKey key;
+    key.chapter=session_.position.chapter; key.page=session_.position.page;
+    key.count=session_.pageCount(); key.pageCount=presentation_.pageCount;
+    key.chapters=session_.chapterCount(); key.family=settings_.fontFamily;
+    if(key==probeKey_) {
+      prepared=turn_.adopt(session_,direction,std::make_unique<Session>(nextProbe_));
+      probeReady_=false; probeTried_=false;
+    }
+  }
+  if(!prepared&&!turn_.prepare(session_,direction,measure,presentation_.pageCount)) {
     feedback_.trigger(direction,platform_.nowMs()); return;
   }
   try {
     candidateSecond_={};
-    if(presentation_.pageCount==2)candidateSecond_=turn_.candidate()->secondPage(measure);
+    if(prepared&&presentation_.pageCount==2)candidateSecond_=std::move(nextProbeSecond_);
+    else if(presentation_.pageCount==2)candidateSecond_=turn_.candidate()->secondPage(measure);
     renderer_.prepareImages({&session_.page(),second_.page.get(),&turn_.candidate()->page(),candidateSecond_.page.get()});
     auto kind=animationFor(settings_);
     if(kind!=TransitionKind::None&&!renderer_.captureTurn(books_[selected_],session_,second_,*turn_.candidate(),candidateSecond_)) {
@@ -150,7 +185,7 @@ void App::requestTurn(int direction,const Measure& measure,const TouchPoint* tou
     if(touch) {
       const auto page=presentation_.paper[direction>0?presentation_.pageCount-1:0];
       started=turn_.beginDrag(kind,turnStarted_,touch->x,touch->y,float(page.width),float(page.y),float(page.height));
-    } else started=turn_.start(kind,turnStarted_);
+    } else started=turn_.start(kind,turnStarted_,interaction::tapCapMs);
     if(!started) {
       turn_.abort(); candidateSecond_={};
       feedback_.trigger(direction,platform_.nowMs());
@@ -329,6 +364,9 @@ void App::run() {
       // immediately, so a tap starts the turn on the frame it was made.
       if(!turn_.motion().active())
         renderer_.prepareReaderScene(books_[selected_],session_.page(),session_.position,session_.pageCount(),session_.chapterCount(),second_);
+      // Same idea for the landing page of a forward turn: resolved and painted while
+      // the reader is idle, so the tap itself has no page to prepare any more.
+      if(!turn_.motion().active()&&!overlay_&&!jumpOpen_)prepareNextPage(measure);
     }
     renderer_.begin(state_!=State::Library);
     if(state_==State::Library) {

@@ -8,13 +8,18 @@ constexpr float curlMs=360,slideMs=160,flipMs=380,settleMinMs=90;
 constexpr float releaseThreshold=0.22f,flickPagesPerSecond=0.45f,minFlickProgress=0.06f;
 constexpr float velocityFreshMs=80,soundProgress=0.52f,edgeZone=48;
 constexpr float ribbonMs=220,boundaryMs=160,pauseGapMs=250,resumeGapMs=1500,dragStallMs=1200;
+// A tapped turn is capped so the incoming page is readable right away; a drag keeps
+// the full-length animation because there the gesture itself carries the motion.
+constexpr float tapCapMs=150;
 constexpr int curlSegments=16,shadowBands=8;
 }
 float smoothStep(float value);
 struct TurnEvents { bool commit=false,cancel=false,sound=false; int direction=0; };
 class PageTransition {
 public:
-  bool start(int direction,TransitionKind kind,double nowMs);
+  // capMs shortens the whole animation for a tapped turn, where the reader expects the
+  // next page to be there at once instead of watching a full curl.
+  bool start(int direction,TransitionKind kind,double nowMs,float capMs=0);
   bool beginDrag(int direction,TransitionKind kind,double nowMs,float x,float y,float width,float top,float height);
   void drag(float x,double nowMs);
   void release(double nowMs);
@@ -37,6 +42,7 @@ private:
   int direction_=0;
   float progress_=0,from_=0,target_=1,width_=1,startX_=0,lastX_=0,velocity_=0,corner_=0.5f;
   double started_=0,duration_=0,lastSample_=0,clock_=0;
+  float baseMs_=0;
   bool sounded_=false;
   void settle(bool accept,double nowMs);
 };
