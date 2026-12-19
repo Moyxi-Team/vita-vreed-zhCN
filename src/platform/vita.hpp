@@ -10,6 +10,7 @@ public:
 private:
   std::uint32_t previous_=0,held_=0;
   std::uint64_t repeatAt_=0;
+  std::uint64_t quitHoldAt_=0;
   TouchTracker touch_;
   TouchTracker documentTouch_;
   PinchTracker pinch_;

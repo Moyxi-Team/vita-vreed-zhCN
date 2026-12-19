@@ -672,7 +672,7 @@ void Renderer::pageChooser(std::size_t page,std::size_t count) {
   const float thumb=track.x+(count>1?float(track.width)*page/(count-1):0);
   vita2d_draw_fill_circle(thumb,track.y+2,9,presentation_.theme.accent);
   text(x+30,y+178,tr("Left / right: 1 · Up / down: 10","Gauche / droite : 1 · Haut / bas : 10"),0.7f,fg);
-  text(x+30,y+208,tr("Tap the bar · O Confirm · X Cancel","Toucher la barre · O Valider · X Annuler"),0.7f,fg);
+  text(x+30,y+208,tr("Tap the bar · O Confirm · X / SELECT Close","Toucher la barre · O Valider · X / SELECT Fermer"),0.7f,fg);
 }
 void Renderer::message(const std::string& s) {
   const bool oled=reading_&&presentation_.theme.background==RGBA8(0,0,0,255);
