@@ -18,8 +18,8 @@ int main(int argc,char** argv) {
   {
     TriggerChord chord;
     assert(!chord.update(true,false,0).previous);
-    auto both=chord.update(true,true,40); assert(both.jump&&!both.previous&&!both.next);
-    assert(!chord.update(true,true,500).jump);
+    auto both=chord.update(true,true,40); assert(both.bookmark&&!both.previous&&!both.next);
+    assert(!chord.update(true,true,500).bookmark);
     auto release=chord.update(false,true,550); assert(!release.next&&!release.previous);
     chord.update(false,false,600);
     assert(!chord.update(false,true,700).next);
