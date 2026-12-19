@@ -290,7 +290,7 @@ void App::run() {
     if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump||input.bookmark||input.menu||readerMenu_) { pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); }
     if(lastFrame_>0) {
       const auto delta=input.nowMs-lastFrame_; frameStats_.frame(delta);
-      frameSeconds_=std::clamp(delta,0.0,interaction::pauseGapMs)/1000.0;
+      frameSeconds_=std::clamp(delta,0.0,double(interaction::pauseGapMs))/1000.0;
       // A slow frame (page rasterised, image decoded, surfaces captured) used to snap
       // the running turn to its end state, which showed up as a missing animation.
       // Only a genuine pause may end the turn; a merely slow frame re-bases the clock.
