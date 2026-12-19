@@ -17,16 +17,23 @@ Vita::Vita() {
 double Vita::nowMs() const { return double(sceKernelGetProcessTimeWide())/1000; }
 Input Vita::poll() {
   SceCtrlData pad{}; const bool controller=sceCtrlPeekBufferPositive(0,&pad,1)>0;
-  auto bits=pad.buttons;
+  const std::uint32_t padMask=SCE_CTRL_UP|SCE_CTRL_DOWN|SCE_CTRL_LEFT|SCE_CTRL_RIGHT;
+  const std::uint32_t padDirections=pad.buttons&padMask;
+  std::uint32_t stick=0;
   if(controller) {
-    if(pad.ly<64)bits|=SCE_CTRL_UP; if(pad.ly>192)bits|=SCE_CTRL_DOWN;
-    if(pad.lx<64)bits|=SCE_CTRL_LEFT; if(pad.lx>192)bits|=SCE_CTRL_RIGHT;
+    if(pad.ly<64)stick|=SCE_CTRL_UP; if(pad.ly>192)stick|=SCE_CTRL_DOWN;
+    if(pad.lx<64)stick|=SCE_CTRL_LEFT; if(pad.lx>192)stick|=SCE_CTRL_RIGHT;
+    // The right stick shares the navigation duty, so menus and lists scroll with either thumb.
+    if(pad.ry<64)stick|=SCE_CTRL_UP; if(pad.ry>192)stick|=SCE_CTRL_DOWN;
+    if(pad.rx<64)stick|=SCE_CTRL_LEFT; if(pad.rx>192)stick|=SCE_CTRL_RIGHT;
   }
+  auto bits=pad.buttons|stick;
   auto edge=bits&~previous_; previous_=bits;
-  auto directions=bits&(SCE_CTRL_UP|SCE_CTRL_DOWN|SCE_CTRL_LEFT|SCE_CTRL_RIGHT);
   auto now=sceKernelGetProcessTimeWide();
-  if(directions!=held_) { held_=directions; repeatAt_=now+350000; }
-  else if(directions&&now>=repeatAt_) { edge|=directions; repeatAt_=now+110000; }
+  if(padDirections!=held_) { held_=padDirections; repeatAt_=now+350000; }
+  else if(padDirections&&now>=repeatAt_) { edge|=padDirections; repeatAt_=now+110000; }
+  if(stick!=stickHeld_) { stickHeld_=stick; stickRepeatAt_=now+400000; }
+  else if(stick&&now>=stickRepeatAt_) { edge|=stick; stickRepeatAt_=now+110000; }
   Input in;
   in.nowMs=double(now)/1000;
   if(touchReady_) {
@@ -44,16 +51,31 @@ Input Vita::poll() {
   }
   in.up=edge&SCE_CTRL_UP; in.down=edge&SCE_CTRL_DOWN;
   const auto triggers=triggers_.update(bits&SCE_CTRL_LTRIGGER,bits&SCE_CTRL_RTRIGGER,in.nowMs);
-  // SELECT opens the page chooser directly; L+R stays as the legacy chord.
-  in.jump=triggers.jump||(edge&SCE_CTRL_SELECT);
+  // SELECT owns the page chooser now that the L+R chord became the bookmark toggle.
+  in.jump=edge&SCE_CTRL_SELECT;
+  in.bookmark=triggers.bookmark;
+  in.square=edge&SCE_CTRL_SQUARE;
   in.left=edge&SCE_CTRL_LEFT; in.right=edge&SCE_CTRL_RIGHT;
   in.triggerPrevious=triggers.previous; in.triggerNext=triggers.next;
   in.previous=(edge&SCE_CTRL_LEFT)||triggers.previous; in.next=(edge&SCE_CTRL_RIGHT)||triggers.next;
   in.open=edge&SCE_CTRL_CIRCLE; in.back=edge&SCE_CTRL_CROSS; in.rescan=edge&SCE_CTRL_TRIANGLE;
-  // START quits only after a hold: the PS+START screenshot chord taps it briefly and must not exit.
-  if(!(bits&SCE_CTRL_START)) quitHoldAt_=0;
-  else if(!quitHoldAt_) quitHoldAt_=now+1000000;
-  in.quit=quitHoldAt_&&now>=quitHoldAt_;
-  in.bookmark=edge&SCE_CTRL_SQUARE; return in;
+  // The D-pad alone drives page steps; a stick tilt is never mistaken for a page turn.
+  in.rawUp=bool(edge&padDirections&SCE_CTRL_UP); in.rawDown=bool(edge&padDirections&SCE_CTRL_DOWN);
+  in.rawLeft=bool(edge&padDirections&SCE_CTRL_LEFT); in.rawRight=bool(edge&padDirections&SCE_CTRL_RIGHT);
+  in.stickUp=bool(edge&stick&SCE_CTRL_UP); in.stickDown=bool(edge&stick&SCE_CTRL_DOWN);
+  in.stickLeft=bool(edge&stick&SCE_CTRL_LEFT); in.stickRight=bool(edge&stick&SCE_CTRL_RIGHT);
+  if(controller) {
+    const auto axis=[](unsigned a,unsigned b) {
+      const float first=(float(a)-128.0f)/96.0f,second=(float(b)-128.0f)/96.0f;
+      const float value=std::abs(first)>=std::abs(second)?first:second;
+      const float limited=std::clamp(value,-1.0f,1.0f);
+      return std::abs(limited)<0.18f?0.0f:limited;
+    };
+    in.stickX=axis(pad.lx,pad.rx); in.stickY=axis(pad.ly,pad.ry);
+  }
+  // START only opens the menu now: quitting moved off it so the PS+START screenshot stays safe.
+  in.menu=edge&SCE_CTRL_START;
+  in.quit=false;
+  return in;
 }
 }

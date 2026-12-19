@@ -1,11 +1,12 @@
 #pragma once
 namespace vr {
-struct TriggerAction { bool previous=false,next=false,jump=false; };
+struct TriggerAction { bool previous=false,next=false,bookmark=false; };
 class TriggerChord {
 public:
   TriggerAction update(bool left,bool right,double now) {
     TriggerAction action;
-    if(left&&right) { action.jump=!latched_; latched_=true; pending_=0; }
+    // L+R is the bookmark chord now that SELECT owns the page chooser.
+    if(left&&right) { action.bookmark=!latched_; latched_=true; pending_=0; }
     else if(latched_) { if(!left&&!right)latched_=false; }
     else {
       if((left&&!left_)||(right&&!right_)) { pending_=left?-1:1; deadline_=now+90; repeat_=now+350; }

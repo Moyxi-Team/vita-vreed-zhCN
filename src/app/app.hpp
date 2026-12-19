@@ -30,7 +30,11 @@ private:
   bool overlay_=false;
   bool jumpOpen_=false;
   std::size_t jumpPage_=0,jumpCount_=1;
+  // START menu: the only place settings, mode, margins and the chooser are reachable.
+  bool readerMenu_=false;
+  int readerMenuRow_=0;
   int settingRow_=0;
+  double frameSeconds_=1.0/60;
   std::string libraryDirectory_=config::books,browseDirectory_;
   bool libraryOptions_=false,directoryBrowser_=false,musicBrowser_=false;
   std::size_t musicFolders_=0;
@@ -41,7 +45,13 @@ private:
   void libraryOptionsInput(const Input& input);
   struct TemporaryBookmark { bool set=false; std::size_t chapter=0,offset=0; } bookmark_;
   bool bookmarked() const;
-  void changeSetting(int direction,const Measure& measure);
+  void changeSetting(int row,int direction,const Measure& measure);
+  void toggleBookmark(double nowMs,const Measure& measure);
+  // Page steps come from the D-pad only, mapped by the screen orientation:
+  // landscape up/down are ten pages, portrait up/down are one.
+  int pageStep(const Input& input) const;
+  std::vector<std::string> readerMenuItems() const;
+  void readerMenuInput(const Input& input,const Measure& measure);
   void refreshSecond(const Measure& measure);
   // While a page sits untouched, the forward turn's landing page is resolved and
   // painted ahead of time, so tapping "next" only has to start the animation.

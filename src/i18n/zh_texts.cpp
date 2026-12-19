@@ -127,6 +127,15 @@ const std::unordered_map<std::string,std::string>& chineseTexts() {
     {"Sans","无衬线"},
     {"Monospace","等宽"},
     {"[Image not supported]","[图片暂不支持]"},
+    {"Menu","菜单"},
+    {"Go to a page","跳转到页面"},
+    {"Page margins","页边距"},
+    {"Bookmark (L+R)","书签（L+R）"},
+    {"Settings","设置"},
+    {"Back to library","返回书架"},
+    {"D-pad / sticks: select","十字键 / 摇杆：选择"},
+    {"O Confirm · X or START Close","○ 确认 · × 或 START 关闭"},
+    {"D-pad: 1 or 10 by orientation","十字键：按屏幕方向 1 或 10 页"},
   };
   return table;
 }

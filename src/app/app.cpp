@@ -93,7 +93,8 @@ void App::libraryOptionsInput(const Input& input) {
 bool App::bookmarked() const {
   return bookmark_.set&&session_.currentPageContains(bookmark_.chapter,bookmark_.offset);
 }
-void App::changeSetting(int direction,const Measure& measure) {
+void App::changeSetting(int row,int direction,const Measure& measure) {
+  settingRow_=row;
   auto candidate=settings_;
   if(!adjustSetting(candidate,settingRow_,direction))return;
   const bool reflow=settingRow_<5||settingRow_==8||settingRow_==10;
@@ -108,6 +109,75 @@ void App::changeSetting(int direction,const Measure& measure) {
   settings_=candidate; audio_.settings(settings_.pageSound,settings_.soundVolume);
   error_.clear(); if(reflow)checkpoint();
   if(!saveSettings(config::settings,settings_))error_=tr("Settings: ","Réglages : ")+storageFailure;
+}
+void App::toggleBookmark(double nowMs,const Measure& measure) {
+  finishTurn(nowMs);
+  const bool active=bookmarked();
+  auto saved=session_.position; saved.resumePinned=!active;
+  if(savePosition(books_[selected_].path,saved)) {
+    books_[selected_].position=saved;
+    bookmark_={!active,saved.chapter,saved.offset}; ribbon_.setVisible(!active,nowMs);
+    audio_.emit(active?AudioEvent::BookmarkRemove:AudioEvent::BookmarkInsert); error_.clear();
+    if(!active&&settings_.bookmarkScreenshot) {
+      refreshSecond(measure); renderer_.prepareImages({&session_.page(),second_.page.get()});
+      if(!renderer_.saveScreenshot(books_[selected_],session_,second_,config::screenshots))
+        error_=tr("Bookmark saved, screenshot: ","Signet enregistré, capture : ")+storageFailure;
+    }
+  } else error_=tr("Bookmark: ","Signet : ")+storageFailure;
+}
+
+int App::pageStep(const Input& input) const {
+  switch(settings_.orientation) {
+    case Orientation::Horizontal:
+      if(input.rawUp)return 10; if(input.rawDown)return -10;
+      if(input.rawLeft)return -1; if(input.rawRight)return 1; break;
+    case Orientation::VerticalRight:
+      if(input.rawUp)return -1; if(input.rawDown)return 1;
+      if(input.rawLeft)return -10; if(input.rawRight)return 10; break;
+    case Orientation::VerticalLeft:
+      if(input.rawUp)return 1; if(input.rawDown)return -1;
+      if(input.rawLeft)return 10; if(input.rawRight)return -10; break;
+  }
+  // The shoulder buttons stay one page at a time; a zoomed PDF owns the sticks for panning.
+  if(input.triggerPrevious)return -1;
+  if(input.triggerNext)return 1;
+  const bool panning=books_[selected_].format==Book::Format::Pdf&&renderer_.pdfZoomed();
+  if(!panning) { if(input.stickLeft)return -1; if(input.stickRight)return 1; }
+  return 0;
+}
+std::vector<std::string> App::readerMenuItems() const {
+  std::vector<std::string> items;
+  items.push_back(tr("Go to a page","Aller a une page"));
+  items.push_back(std::string(tr("Reading mode","Mode de lecture"))+": "+modeName(settings_.mode));
+  items.push_back(std::string(tr("Page margins","Marges"))+": "+settingValue(settings_,4));
+  items.push_back(std::string(tr("Orientation","Orientation"))+": "+settingValue(settings_,10));
+  items.push_back(tr("Bookmark (L+R)","Signet (L+R)"));
+  items.push_back(tr("Settings","Reglages"));
+  items.push_back(tr("Back to library","Retour a la bibliotheque"));
+  return items;
+}
+void App::readerMenuInput(const Input& input,const Measure& measure) {
+  if(input.back||input.menu) { readerMenu_=false; return; }
+  constexpr int rows=7;
+  if(input.up)readerMenuRow_=(readerMenuRow_+rows-1)%rows;
+  else if(input.down)readerMenuRow_=(readerMenuRow_+1)%rows;
+  if(!input.open)return;
+  switch(readerMenuRow_) {
+    case 0: {
+      finishTurn(input.nowMs); readerMenu_=false; overlay_=false;
+      renderer_.prepareLayout(); jumpCount_=session_.totalPageCount(measure);
+      jumpPage_=session_.globalPageIndex(); jumpOpen_=true; error_.clear();
+      break;
+    }
+    case 1: finishTurn(input.nowMs); changeSetting(0,1,measure); break;
+    case 2: finishTurn(input.nowMs); changeSetting(4,1,measure); break;
+    case 3: finishTurn(input.nowMs); changeSetting(10,1,measure); break;
+    case 4: readerMenu_=false; toggleBookmark(input.nowMs,measure); break;
+    case 5: readerMenu_=false; overlay_=true; settingRow_=0; break;
+    default:
+      readerMenu_=false; finishTurn(input.nowMs); checkpoint();
+      state_=State::Library; audio_.emit(AudioEvent::StartupMusic); break;
+  }
 }
 void App::refreshSecond(const Measure& measure) {
   if(!refreshPages_)return;
@@ -215,11 +285,12 @@ void App::run() {
   bool running=true;
   while(running) {
     auto input=platform_.poll();
-    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&books_[selected_].format==Book::Format::Pdf)input.touch=input.documentTouch;
+    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&!readerMenu_&&books_[selected_].format==Book::Format::Pdf)input.touch=input.documentTouch;
     if(state_!=State::Library)orientInput(input,presentation_.orientation);
-    if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump||input.bookmark) { pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); }
+    if(state_!=State::Reader||overlay_||jumpOpen_||input.rescan||input.back||input.jump||input.bookmark||input.menu||readerMenu_) { pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); }
     if(lastFrame_>0) {
       const auto delta=input.nowMs-lastFrame_; frameStats_.frame(delta);
+      frameSeconds_=std::clamp(delta,0.0,interaction::pauseGapMs)/1000.0;
       // A slow frame (page rasterised, image decoded, surfaces captured) used to snap
       // the running turn to its end state, which showed up as a missing animation.
       // Only a genuine pause may end the turn; a merely slow frame re-bases the clock.
@@ -260,7 +331,7 @@ void App::run() {
           renderer_.resetPdfPan();
           renderer_.configure(next); presentation_=next;
           renderer_.defaultPdfZoom(); pdfTouch_=PdfGesture{}; swipe_=SwipeGesture{};
-          state_=State::Reader; overlay_=false; jumpOpen_=false;
+          state_=State::Reader; overlay_=false; jumpOpen_=false; readerMenu_=false;
           const auto saved=books_[selected_].position;
           bookmark_={saved.resumePinned,saved.chapter,saved.offset}; ribbon_.setVisible(bookmarked(),input.nowMs,true);
           audio_.emit(AudioEvent::StopMusic);
@@ -272,6 +343,11 @@ void App::run() {
       } else {
         turnEvents(turn_.tick(input.nowMs),input.nowMs);
         if(input.quit) { finishTurn(input.nowMs); checkpoint(); running=false; }
+        else if(readerMenu_) readerMenuInput(input,measure);
+        else if(input.menu) {
+          finishTurn(input.nowMs); overlay_=false; jumpOpen_=false;
+          readerMenu_=true; readerMenuRow_=0; error_.clear();
+        }
         else if(input.jump) {
           finishTurn(input.nowMs); overlay_=false;
           if(jumpOpen_)jumpOpen_=false;
@@ -280,48 +356,52 @@ void App::run() {
             jumpPage_=session_.globalPageIndex(); jumpOpen_=true;
           }
         } else if(jumpOpen_) {
-          if(input.back||input.rescan)jumpOpen_=false;
+          if(input.back)jumpOpen_=false;
           else if(input.open) {
             if(session_.goToPage(jumpPage_,measure)) {
               jumpOpen_=false; refreshPages_=true; candidateSecond_={}; error_.clear(); renderer_.resetPdfPan(); checkpoint();
             }
           } else {
-            const std::size_t step=input.up||input.down?10:1;
-            if(input.previous||input.up)jumpPage_=step>jumpPage_?0:jumpPage_-step;
-            if(input.next||input.down)jumpPage_+=std::min(step,jumpCount_-1-jumpPage_);
+            const int step=pageStep(input);
+            const auto distance=std::size_t(step<0?-step:step);
+            if(step<0)jumpPage_=distance>jumpPage_?0:jumpPage_-distance;
+            if(step>0)jumpPage_+=std::min(distance,jumpCount_-1-jumpPage_);
             const auto track=pageChooserTrack(presentation_);
             if((input.touch.phase==TouchPhase::Down||input.touch.phase==TouchPhase::Move)&&input.touch.y>=track.y-25&&input.touch.y<=track.y+30)
               jumpPage_=std::size_t(std::clamp(double(input.touch.x-track.x)/track.width,0.0,1.0)*(jumpCount_-1)+0.5);
           }
-        } else if(input.rescan) { finishTurn(input.nowMs); overlay_=!overlay_; }
-        else if(overlay_) {
+        } else if(overlay_) {
           if(input.back)overlay_=false;
           else if(input.up)settingRow_=(settingRow_+settingsRowCount-1)%settingsRowCount;
           else if(input.down)settingRow_=(settingRow_+1)%settingsRowCount;
-          else if(input.previous||input.next)changeSetting(input.next?1:-1,measure);
+          else if(input.previous||input.next)changeSetting(settingRow_,input.next?1:-1,measure);
         } else if(input.back) { finishTurn(input.nowMs); checkpoint(); state_=State::Library; audio_.emit(AudioEvent::StartupMusic); }
-        else if(input.bookmark&&settings_.mode==ReadingMode::Book) {
-          finishTurn(input.nowMs);
-          const bool active=bookmarked();
-          auto saved=session_.position; saved.resumePinned=!active;
-          if(savePosition(books_[selected_].path,saved)) {
-            books_[selected_].position=saved;
-            bookmark_={!active,saved.chapter,saved.offset}; ribbon_.setVisible(!active,input.nowMs);
-            audio_.emit(active?AudioEvent::BookmarkRemove:AudioEvent::BookmarkInsert); error_.clear();
-            if(!active&&settings_.bookmarkScreenshot) {
-              refreshSecond(measure); renderer_.prepareImages({&session_.page(),second_.page.get()});
-              if(!renderer_.saveScreenshot(books_[selected_],session_,second_,config::screenshots))
-                error_=tr("Bookmark saved, screenshot: ","Signet enregistré, capture : ")+storageFailure;
-            }
-          } else error_=tr("Bookmark: ","Signet : ")+storageFailure;
-        } else if(books_[selected_].format==Book::Format::Pdf&&(input.open||input.up||input.down)) {
+        else if(input.bookmark) { toggleBookmark(input.nowMs,measure); }
+        else if(input.rescan) { finishTurn(input.nowMs); changeSetting(0,1,measure); }
+        else if(input.square) { finishTurn(input.nowMs); changeSetting(4,1,measure); }
+        else if(books_[selected_].format==Book::Format::Pdf&&input.open) {
           pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion();
-          finishTurn(input.nowMs);
-          if(input.open)renderer_.togglePdfZoom();
-          else renderer_.panPdf(input.down?1:-1);
-        } else if(input.previous||input.next) {
-          pdfTouch_=PdfGesture{};
-          requestTurn(input.next?1:-1,measure);
+          finishTurn(input.nowMs); renderer_.togglePdfZoom();
+        } else if(pageStep(input)!=0) {
+          const int step=pageStep(input);
+          pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); finishTurn(input.nowMs);
+          if(step==1||step==-1)requestTurn(step,measure);
+          else {
+            const auto total=session_.totalPageCount(measure);
+            if(total>0) {
+              const long last=long(total)-1;
+              const long current=long(session_.globalPageIndex());
+              const long target=std::clamp(current+long(step),0L,last);
+              if(target!=current&&session_.goToPage(std::size_t(target),measure)) {
+                refreshPages_=true; candidateSecond_={}; error_.clear();
+                renderer_.resetPdfPan(); checkpoint();
+              }
+            }
+          }
+        } else if(books_[selected_].format==Book::Format::Pdf&&renderer_.pdfZoomed()&&(input.stickX!=0||input.stickY!=0)) {
+          pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion(); finishTurn(input.nowMs);
+          constexpr float panSpeed=720;
+          renderer_.panPdfPixels(-input.stickX*panSpeed*frameSeconds_,-input.stickY*panSpeed*frameSeconds_);
         } else if(books_[selected_].format==Book::Format::Pdf) {
           if(input.pinch.active) {
             pdfTouch_=PdfGesture{}; renderer_.stopPdfMotion();
@@ -354,7 +434,7 @@ void App::run() {
       }
     } catch(const std::exception& e) { error_=e.what(); }
     const auto renderNow=platform_.nowMs();
-    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&books_[selected_].format==Book::Format::Pdf)renderer_.tickPdf(renderNow);
+    if(state_==State::Reader&&!overlay_&&!jumpOpen_&&!readerMenu_&&books_[selected_].format==Book::Format::Pdf)renderer_.tickPdf(renderNow);
     if(state_==State::Reader) {
       turnEvents(turn_.tick(renderNow),renderNow);
       const bool changed=refreshPages_; refreshSecond(measure);
@@ -366,7 +446,7 @@ void App::run() {
         renderer_.prepareReaderScene(books_[selected_],session_.page(),session_.position,session_.pageCount(),session_.chapterCount(),second_);
       // Same idea for the landing page of a forward turn: resolved and painted while
       // the reader is idle, so the tap itself has no page to prepare any more.
-      if(!turn_.motion().active()&&!overlay_&&!jumpOpen_)prepareNextPage(measure);
+      if(!turn_.motion().active()&&!overlay_&&!jumpOpen_&&!readerMenu_)prepareNextPage(measure);
     }
     renderer_.begin(state_!=State::Library);
     if(state_==State::Library) {
@@ -384,6 +464,7 @@ void App::run() {
       renderer_.boundaryFeedback(feedback_.direction(),feedback_.amount(renderNow));
       if(overlay_)renderer_.settings(settings_,settingRow_);
       if(jumpOpen_)renderer_.pageChooser(jumpPage_,jumpCount_);
+      if(readerMenu_)renderer_.readerMenu(readerMenuItems(),readerMenuRow_);
     }
     if(!error_.empty())renderer_.message(error_);
     renderer_.finish();

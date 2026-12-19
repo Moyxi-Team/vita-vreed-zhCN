@@ -647,6 +647,19 @@ void Renderer::transition(const PageTransition& motion) {
   const auto& edge=geometry.bands.back().vertices;
   vita2d_draw_line(edge[1].x,edge[1].y,edge[3].x,edge[3].y,RGBA8(255,246,219,int(120*geometry.shadowStrength)));
 }
+void Renderer::readerMenu(const std::vector<std::string>& items,int selected) {
+  const unsigned bg=RGBA8(20,26,31,250),fg=RGBA8(228,230,228,255),dim=RGBA8(137,151,159,255);
+  const int w=std::min(520,presentation_.width-32),h=372,x=(presentation_.width-w)/2,y=(presentation_.height-h)/2;
+  vita2d_draw_rectangle(x,y,w,h,bg);
+  text(x+24,y+36,tr("Menu","Menu"),1.2f,fg);
+  for(std::size_t i=0;i<items.size();++i) {
+    const int line=y+64+int(i)*38;
+    if(int(i)==selected)vita2d_draw_rectangle(x+12,line-3,w-24,32,RGBA8(36,48,56,255));
+    text(x+24,line+20,items[i],0.85f,int(i)==selected?fg:dim);
+  }
+  text(x+24,y+332,tr("D-pad / sticks: select","Croix / sticks : choisir"),0.75f,dim);
+  text(x+24,y+352,tr("O Confirm · X or START Close","O Valider · X ou START Fermer"),0.75f,dim);
+}
 void Renderer::settings(const ReadingSettings& settings,int selected) {
   const unsigned bg=settings.mode==ReadingMode::Oled?RGBA8(0,0,0,255):RGBA8(20,26,31,250),fg=RGBA8(228,230,228,255),dim=RGBA8(137,151,159,255);
   const int w=std::min(510,presentation_.width-32),x=(presentation_.width-w)/2,y=(presentation_.height-512)/2;
@@ -671,7 +684,7 @@ void Renderer::pageChooser(std::size_t page,std::size_t count) {
   vita2d_draw_rectangle(track.x,track.y,track.width,4,presentation_.theme.secondary);
   const float thumb=track.x+(count>1?float(track.width)*page/(count-1):0);
   vita2d_draw_fill_circle(thumb,track.y+2,9,presentation_.theme.accent);
-  text(x+30,y+178,tr("Left / right: 1 · Up / down: 10","Gauche / droite : 1 · Haut / bas : 10"),0.7f,fg);
+  text(x+30,y+178,tr("D-pad: 1 or 10 by orientation","Croix : 1 ou 10 selon l'orientation"),0.7f,fg);
   text(x+30,y+208,tr("Tap the bar · O Confirm · X / SELECT Close","Toucher la barre · O Valider · X / SELECT Fermer"),0.7f,fg);
 }
 void Renderer::message(const std::string& s) {

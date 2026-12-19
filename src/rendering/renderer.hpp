@@ -64,6 +64,7 @@ public:
   void boundaryFeedback(int direction,float amount);
   void settings(const ReadingSettings& settings,int selected);
   void pageChooser(std::size_t page,std::size_t count);
+  void readerMenu(const std::vector<std::string>& items,int selected);
   void message(const std::string& message);
 private:
   float landscapeProjection_[16]{};
